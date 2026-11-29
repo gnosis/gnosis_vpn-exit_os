@@ -209,9 +209,15 @@ absent() {
 }
 
 @test "the key file is owned like the gvpn home, not by a fixed uid" {
+  # The sandbox home belongs to whoever runs the suite, often uid 1000, so a
+  # hardcoded 1000:1000 would be indistinguishable from the correct owner.
+  # stat reports a uid no script would hardcode instead.
+  local real_stat
+  real_stat="$(command -v stat)"
+  mock_cmd stat "if [[ \"\$2\" == '%u:%g' ]]; then echo 4242:4242; else exec ${real_stat} \"\$@\"; fi"
   run "${RECOVERY}" run
   [ "${status}" -eq 0 ]
-  calls | grep -qx "chown $(stat -c %u:%g "${VAR}/home/gvpn") $(key_file)"
+  calls | grep -qx "chown 4242:4242 $(key_file)"
   absent '1000:1000' "${MOCK_LOG}"
 }
 
