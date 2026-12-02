@@ -1,0 +1,158 @@
+#!/usr/bin/env bash
+# Move a device between the canary and stable channels of the repository it
+# follows (run as root via sudo).
+#
+#   gvpn-exit-channel status
+#       Print the reference the device follows, the image it runs, what both
+#       channels of its repository serve and the staged deployment.
+#
+#   gvpn-exit-channel switch canary|stable [--yes] [--no-apply]
+#       Stage the other channel download-only under the update lock, check the
+#       staged deployment, then apply it through
+#       gvpn-exit-update-apply-now.service: the update path that snapshots the
+#       hoprd data, records data ownership and reboots. Asks to type the channel
+#       name unless --yes. --no-apply leaves the apply to the maintenance
+#       window; a reboot before it discards the switch.
+#
+# Both tags of a repository are signed with the same key for the same
+# repository, so the signature policy needs no change. There is no version
+# floor: a channel that serves an older image is a downgrade, which is why the
+# command shows both versions before it asks.
+set -euo pipefail
+
+# shellcheck source=SCRIPTDIR/../libexec/gvpn-exit/lib.sh
+source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../libexec/gvpn-exit/lib.sh"
+
+UPDATE_LOCK="${GVPN_RUN_DIR}/update.lock"
+CHANNELS=(canary stable)
+
+usage() {
+  echo "usage: ${0} status | switch canary|stable [--yes] [--no-apply]" >&2
+}
+
+die() {
+  log "ERROR $*"
+  exit 1
+}
+
+tracked_ref() {
+  bootc_status_json | jq -r '.spec.image.image // empty'
+}
+
+# repo_of REF / channel_of REF: split repository:tag. A reference pinned by
+# digest, or one without a tag, follows no channel and yields nothing.
+repo_of() {
+  local ref="$1" tag="${1##*:}"
+  [[ "${ref}" != *@* && "${tag}" != */* && "${ref}" == *:* ]] || return 0
+  echo "${ref%:*}"
+}
+
+channel_of() {
+  local ref="$1" tag="${1##*:}"
+  [[ "${ref}" != *@* && "${tag}" != */* && "${ref}" == *:* ]] || return 0
+  echo "${tag}"
+}
+
+# describe REF: "<digest>  version <version>" of what REF serves now.
+describe() {
+  local json
+  json="$(skopeo inspect --no-tags "docker://$1")" || return 1
+  jq -er '"\(.Digest)  version \(.Labels["org.opencontainers.image.version"] // "unknown")"' <<< "${json}"
+}
+
+booted_description() {
+  bootc_status_json | jq -r '"\(.status.booted.image.imageDigest // "unknown")  version \(.status.booted.image.version // "unknown")"'
+}
+
+staged_json() {
+  bootc_status_json | jq -c '.status.staged // empty'
+}
+
+cmd_status() {
+  local ref repo channel staged
+  ref="$(tracked_ref)"
+  [[ -n "${ref}" ]] || die "the system tracks no image"
+  echo "follows   ${ref}"
+  echo "running   $(booted_description)"
+  repo="$(repo_of "${ref}")"
+  if [[ -n "${repo}" ]]; then
+    for channel in "${CHANNELS[@]}"; do
+      echo "${channel}    $(describe "${repo}:${channel}" || echo "cannot resolve ${repo}:${channel}")"
+    done
+  fi
+  staged="$(staged_json)"
+  if [[ -n "${staged}" ]]; then
+    echo "staged    $(jq -r '"\(.image.image.image) \(.image.imageDigest) download-only: \(.downloadOnly)"' <<< "${staged}")"
+  else
+    echo "staged    none"
+  fi
+}
+
+cmd_switch() {
+  local target="" yes=0 apply=1 ref repo current target_ref description digest answer staged
+  while (( $# )); do
+    case "$1" in
+      canary|stable) target="$1" ;;
+      --yes) yes=1 ;;
+      --no-apply) apply=0 ;;
+      *) usage; return 64 ;;
+    esac
+    shift
+  done
+  [[ -n "${target}" ]] || { usage; return 64; }
+
+  is_provisioned || die "this device is not provisioned; it stages no updates"
+  ref="$(tracked_ref)"
+  repo="$(repo_of "${ref}")"
+  current="$(channel_of "${ref}")"
+  [[ -n "${repo}" && ( "${current}" == canary || "${current}" == stable ) ]] \
+    || die "the device follows '${ref:-nothing}', not the canary or stable tag of a repository"
+  [[ "${current}" != "${target}" ]] || die "the device already follows ${ref}"
+  target_ref="${repo}:${target}"
+
+  description="$(describe "${target_ref}")" || die "cannot resolve ${target_ref}; nothing changed"
+  digest="${description%%  *}"
+  if digest_rejected "${digest}"; then
+    die "${target_ref} serves ${digest}, which greenboot rejected on this device; nothing changed"
+  fi
+
+  echo "follows   ${ref}"
+  echo "running   $(booted_description)"
+  echo "switch to ${target_ref}"
+  echo "serves    ${description}"
+  echo "There is no version check: if ${target} serves an older image, this is a downgrade."
+  if (( ! yes )); then
+    printf 'Type %s to stage it and %s: ' "${target}" "$( (( apply )) && echo "reboot into it now" || echo "apply it in the maintenance window")"
+    answer=""
+    read -r answer || true
+    [[ "${answer}" == "${target}" ]] || die "not confirmed; nothing changed"
+  fi
+
+  # The lock is the one the staging and apply services hold, so no timer
+  # stages or applies in the middle of the switch.
+  mkdir -p "${GVPN_RUN_DIR}"
+  flock "${UPDATE_LOCK}" bootc switch --download-only "${target_ref}" \
+    || die "bootc switch failed; the device still follows ${ref}"
+
+  staged="$(staged_json)"
+  [[ -n "${staged}" && "$(jq -r '.image.image.image' <<< "${staged}")" == "${target_ref}" ]] \
+    || die "bootc staged no deployment of ${target_ref}; do not reboot, run '${0} status'"
+  [[ "$(jq -r '.downloadOnly' <<< "${staged}")" == true ]] \
+    || die "the staged deployment is not download-only and would apply at any reboot without the hoprd snapshot; do not reboot, run: flock ${UPDATE_LOCK} bootc upgrade --download-only"
+  digest="$(jq -r '.image.imageDigest' <<< "${staged}")"
+  echo "staged    ${target_ref} ${digest} (download-only)"
+
+  if (( ! apply )); then
+    echo "The next maintenance window (03:00-05:59 device local time) applies it."
+    echo "A reboot before then discards it, and the device follows ${ref} again."
+    return 0
+  fi
+  echo "Applying: hoprd stops for its snapshot, then the device reboots."
+  systemctl start gvpn-exit-update-apply-now.service
+}
+
+case "${1:-}" in
+  status) cmd_status ;;
+  switch) shift; cmd_switch "$@" ;;
+  *) usage; exit 64 ;;
+esac
