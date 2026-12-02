@@ -125,4 +125,5 @@ Tooling for this gate is [open work](roadmap.md#fleet-and-onboarding).
 | Move a device to the production repository   | [Switch registry](switch-registry.md)                                 |
 | Move a device between canary and stable      | [Switch channel](switch-registry.md#switch-between-canary-and-stable) |
 | Move a device from hoprd v4 to v5            | [hoprd v4 to v5](hoprd-v5-migration.md)                               |
+| Give a device a new identity and Safe        | [Switch identity](switch-identity.md)                                 |
 | Rehearse an installation in QEMU             | [Build system](build.md#qemu-install-rehearsal)                       |

@@ -180,6 +180,10 @@ from `bootc status --format=json`).
    It and `finalize` refuse an empty location and one with tabs, line breaks or
    other control characters. The exit's registry entry keeps its own location in
    its metadata, which only `hopli service update` changes.
+6. To give a provisioned device a new identity and Safe, the operator moves the
+   old credentials, provisioning record and hoprd data into a retired directory
+   and runs `identity` and `finalize` again
+   ([switch identity](switch-identity.md)).
 
 ### Updating a v4 device to hoprd v5
 

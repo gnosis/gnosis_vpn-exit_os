@@ -97,8 +97,10 @@ passes end to end yet.
 - Record the device's SSH host-key fingerprints and the TPM EK hash in the
   provisioning record, so operators can verify the host key as the runbook asks.
 - TPM loss: a TPM clear, fTPM reset or board replacement loses the sealed
-  identity. Write a re-identity runbook (new identity, Safe module, HOPR
-  listing) and decide between re-provisioning and escrow.
+  identity. The [identity switch runbook](switch-identity.md) gives a device a
+  new identity, Safe and registry entry by hand, but it needs the old
+  credentials to drain the old node. Decide between re-provisioning and escrow,
+  and whether a `gvpn-exit-provision` command replaces the manual steps.
 - [Acceptance gate](install.md#acceptance-gate) tooling: bench acceptance
   covering greenboot, Blokli sync, server ping, funded on-chain address, a
   client session and a blocklist smoke test, including an uplink without public
