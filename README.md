@@ -44,6 +44,7 @@ your own key before provisioning
 | Move an installed v4 node to v5            | [hoprd v4 to v5](docs/hoprd-v5-migration.md)                               |
 | Move a device to the production repository | [Switch registry](docs/switch-registry.md)                                 |
 | Move a device between canary and stable    | [Switch channel](docs/switch-registry.md#switch-between-canary-and-stable) |
+| Give a device a new identity and Safe      | [Switch identity](docs/switch-identity.md)                                 |
 | Get back into a device that lost its keys  | [Recovery stick](docs/recovery.md)                                         |
 | Understand runtime behaviour               | [Architecture](docs/architecture.md)                                       |
 | Check gaps and planned work                | [Roadmap](docs/roadmap.md)                                                 |
