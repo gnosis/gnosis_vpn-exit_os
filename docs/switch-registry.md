@@ -221,48 +221,62 @@ becomes the rollback deployment; from then on the device can only go forward.
 ## Switch between canary and stable
 
 A device follows one channel tag of its repository, `canary` or `stable`
-([promotion](publish-image.md#promotion-to-canary-or-stable)). Moving it to the
-other tag of the same repository needs no change to its signature policy: both
-tags are signed with the same key for the same repository. It is the
-`bootc switch` of step 3 and the apply of step 4. Staging follows the reference
-bootc tracks, so every later update comes from the new channel.
+([promotion](publish-image.md#promotion-to-canary-or-stable)). Both tags are
+signed with the same key for the same repository, so a move between them needs
+no change to the signature policy. Staging follows the reference that bootc
+tracks, so every later update comes from the new channel.
 
-Switch when the new channel serves the version the device runs or a newer one.
-There is no minimum-version floor ([updates](architecture.md#updates)): a
-channel that serves an older image is a downgrade, and the older hoprd then runs
-on a database a newer one wrote. When both tags point at the same digest, only
-the tracked tag changes and the device reboots into the image it runs.
+`gvpn-exit-channel` does the move on the device. It takes the same path as every
+update: it stages the other channel download-only under the update lock, makes
+sure that the staged deployment is download-only, then starts
+`gvpn-exit-update-apply-now.service`. That service stops hoprd, takes its
+snapshot, records data ownership and reboots.
 
-On the device, set the repository and the channel to move to, then compare what
-the device runs with what that channel serves:
+There is no minimum-version floor ([updates](architecture.md#updates)). If the
+other channel serves an older image, the move is a downgrade, and the older
+hoprd then runs on a database that a newer one wrote. Move to a channel that
+serves the version the device runs or a newer one.
 
-```sh
-REPO=europe-west3-docker.pkg.dev/gnosisvpn-production/docker-images/gnosis-vpn-exit-os
-CH=stable
-sudo bootc status --format=json \
-  | jq -r '.spec.image.image, .status.booted.image.imageDigest, .status.booted.image.version'
-skopeo inspect --no-tags "docker://$REPO:$CH" | jq -r '.Digest, .Labels["org.opencontainers.image.version"]'
-```
-
-The first line, the reference the device tracks, must be the other channel of
-`$REPO`; a device on another repository needs steps 1 to 5 first. Stage the
-channel without applying it, check the staged deployment, then apply it:
+On the device, read what the device follows and what both channels serve:
 
 ```sh
-sudo flock /run/gvpn-exit/update.lock bootc switch --download-only "$REPO:$CH"
-sudo bootc status --format=json \
-  | jq '.status.staged | {image: .image.image.image, digest: .image.imageDigest, downloadOnly}'
-sudo systemctl start gvpn-exit-update-apply-now.service
+sudo gvpn-exit-channel status
 ```
 
-Apply only when the staged deployment shows `$REPO:$CH`, the digest the channel
-serves and `"downloadOnly": true`. bootc 1.12 to 1.16.9 needs the two-command
-variant of step 3. Step 4 holds as written: without the apply unit, the next
-maintenance window applies the switch, and a reboot before then discards it, so
-the device follows its old channel again. `bootc switch --apply`, or a plain
-`bootc switch` and a reboot, skips the hoprd snapshot and the ownership record.
+The `follows` line must name `canary` or `stable` of the repository. A device on
+another repository needs steps 1 to 5 first. Then move to the other channel:
 
-After the reboot, `sudo bootc status` shows `$REPO:$CH` as booted and
-`sudo gvpn-exit-status` reports it as `image`. When greenboot rejects the boot,
-the device rolls back to its previous deployment, which tracks the old channel
+```sh
+sudo gvpn-exit-channel switch stable     # or: switch canary, to go back
+```
+
+The command shows the image the device runs and the image the channel serves. It
+then asks you to type the channel name. After that, it stages the channel and
+reboots the device. It changes nothing when:
+
+- The device already follows that channel.
+- The channel cannot be resolved.
+- Greenboot rejected the digest of the channel on this device before.
+- You do not type the channel name.
+
+`--yes` skips the question. `--no-apply` only stages the channel: the next
+maintenance window (03:00-05:59 device local time) applies it. A reboot before
+then discards it, and the device follows its old channel again. When both tags
+point at the same digest, only the tracked tag changes and the device reboots
+into the image it runs.
+
+If `bootc switch` fails, the device keeps its channel. If the staged deployment
+is not download-only, the command stops before it applies anything. Do not
+reboot then: a reboot applies that deployment without the hoprd snapshot. Run
+`sudo flock /run/gvpn-exit/update.lock bootc upgrade --download-only` and then
+`sudo gvpn-exit-channel status`, and apply with
+`sudo systemctl start gvpn-exit-update-apply-now.service` once `staged` shows
+`download-only: true`. Never use `bootc switch --apply`, or a plain
+`bootc switch` and a reboot: they skip the hoprd snapshot and the ownership
+record.
+
+After the reboot, `sudo gvpn-exit-channel status` shows the new channel in its
+`follows` line, and `sudo gvpn-exit-status` reports it as `image`. When
+greenboot rejects the boot, the device rolls back to its previous deployment,
+which tracks the old channel
 ([if the device rolls back](#if-the-device-rolls-back)).
