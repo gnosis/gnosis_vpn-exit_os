@@ -534,6 +534,10 @@ previous image and restore its stale DB snapshot.
   The installer sets UTC; timers use device local time.
 - `sudo systemctl start gvpn-exit-update-apply-now.service` applies a staged
   update immediately; it skips only the time window.
+- `sudo gvpn-exit-channel switch canary|stable` moves the device to the other
+  channel tag of its repository: `bootc switch --download-only` under the update
+  lock, a check that the staged deployment is download-only, then the apply-now
+  service ([runbook](switch-registry.md#switch-between-canary-and-stable)).
 - Staging and both apply services serialize on `/run/gvpn-exit/update.lock`.
   `gvpn-exit-hoprd-migrate` holds the same lock while it runs, so an update
   cannot reboot the device in the middle of the v4 cleanup.
