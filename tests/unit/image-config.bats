@@ -50,7 +50,6 @@ teardown() {
 }
 
 @test "the selinux-policy update keeps the base's /var/home alias" {
-  # Fedora's subs_dist misses the base's /var/home rules, so homes become default_t.
   local containerfile="${REPO_ROOT}/image/Containerfile"
   local subs=/etc/selinux/targeted/contexts/files/file_contexts.subs_dist
   local save upgrade restore check

@@ -113,7 +113,7 @@ COPY keys/netdata-repo.asc /etc/pki/rpm-gpg/RPM-GPG-KEY-netdata
 # /var/lib/selinux and leave /run/selinux-policy, which `bootc container lint`
 # rejects. Nothing on the appliance edits modules; the compiled policy that
 # boots lives in /etc/selinux/targeted/policy and stays.
-# Fedora's subs_dist misses the base's /var/home rules (homes become default_t), so the base's goes back.
+# The update swaps rpm-ostree's /home alias for Fedora's (homes become default_t); the base's is restored.
 #
 # The CNI plugins go: nothing on the appliance runs containers, and Podman uses
 # netavark. Their files, like those of the previous version of every package
