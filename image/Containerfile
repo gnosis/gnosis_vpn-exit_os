@@ -113,6 +113,7 @@ COPY keys/netdata-repo.asc /etc/pki/rpm-gpg/RPM-GPG-KEY-netdata
 # /var/lib/selinux and leave /run/selinux-policy, which `bootc container lint`
 # rejects. Nothing on the appliance edits modules; the compiled policy that
 # boots lives in /etc/selinux/targeted/policy and stays.
+# The update swaps rpm-ostree's /home alias for Fedora's (homes become default_t); the base's is restored.
 #
 # The CNI plugins go: nothing on the appliance runs containers, and Podman uses
 # netavark. Their files, like those of the previous version of every package
@@ -120,7 +121,8 @@ COPY keys/netdata-repo.asc /etc/pki/rpm-gpg/RPM-GPG-KEY-netdata
 # tools/build-image.sh rechunks the image.
 RUN --mount=type=bind,source=image/build,target=/build \
     --mount=type=bind,from=node-exporter,source=/out,target=/rebuilt \
-    dnf -y upgrade --setopt=install_weak_deps=False \
+    cp -a /etc/selinux/targeted/contexts/files/file_contexts.subs_dist /tmp/subs_dist.rpm-ostree \
+ && dnf -y upgrade --setopt=install_weak_deps=False \
  && . /etc/os-release \
  && sed "s/@FEDORA_MAJOR@/${VERSION_ID%%.*}/" /build/netdata.repo > /etc/yum.repos.d/netdata.repo \
  && dnf -y install --setopt=install_weak_deps=False \
@@ -134,7 +136,9 @@ RUN --mount=type=bind,source=image/build,target=/build \
  && dnf clean all \
  && rm -rf /var/log/dnf5.log* /var/cache/libdnf5 /var/lib/dnf /run/dnf /var/cache/ldconfig/aux-cache \
       /boot/* /run/criu /var/lib/rpm-state/kernel \
-      /run/selinux-policy /var/lib/selinux/targeted
+      /run/selinux-policy /var/lib/selinux/targeted \
+ && mv /tmp/subs_dist.rpm-ostree /etc/selinux/targeted/contexts/files/file_contexts.subs_dist \
+ && matchpathcon -n /var/home/gvpn/.ssh | grep -q ':ssh_home_t:'
 
 COPY --from=fetch /out/bin/ /usr/bin/
 COPY --from=fetch /out/libexec/ /usr/libexec/gvpn-exit/
