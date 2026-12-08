@@ -49,6 +49,19 @@ teardown() {
   grep -q 'rm -f /etc/yum.repos.d/netdata.repo' "${containerfile}"
 }
 
+@test "the selinux-policy update keeps the base's /var/home alias" {
+  # Fedora's subs_dist maps /var/home to /home, which none of the base's home
+  # rules match, so installs would label home directories default_t.
+  local containerfile="${REPO_ROOT}/image/Containerfile"
+  local subs=/etc/selinux/targeted/contexts/files/file_contexts.subs_dist
+  local save upgrade restore check
+  save="$(grep -nF "cp -a ${subs} /tmp/subs_dist.rpm-ostree" "${containerfile}" | cut -d: -f1)"
+  upgrade="$(grep -nF 'dnf -y upgrade' "${containerfile}" | cut -d: -f1)"
+  restore="$(grep -nF "mv /tmp/subs_dist.rpm-ostree ${subs}" "${containerfile}" | cut -d: -f1)"
+  check="$(grep -nF "matchpathcon -n /var/home/gvpn/.ssh | grep -q ':ssh_home_t:'" "${containerfile}" | cut -d: -f1)"
+  ((save < upgrade && upgrade < restore && restore < check))
+}
+
 @test "validates deployment inputs without requiring an image filesystem" {
   run bash "${CONFIGURE}"
   [ "${status}" -eq 0 ]
