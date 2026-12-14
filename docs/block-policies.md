@@ -1,0 +1,102 @@
+# Block policies
+
+How an operator blocks more traffic from VPN clients: BitTorrent, outbound mail
+or extra IP lists. The FireHOL baseline blocklist is always on. A block policy
+is a named rule set on top of it. You turn one on or off with one command, and
+the choice stays across updates and rollbacks.
+
+You need a `gvpn` login on the device ([local access](local-access.md), or the
+support bastion on a managed device). Every command runs with `sudo`.
+
+## The policies
+
+| Policy          | What it blocks                                                    | Side effects                                     |
+| --------------- | ----------------------------------------------------------------- | ------------------------------------------------ |
+| `bittorrent`    | Unencrypted BitTorrent: peer handshakes, DHT and tracker requests | Encrypted peers and HTTPS trackers still pass    |
+| `smtp`          | Outbound mail to TCP port 25                                      | None for clients that send mail through port 587 |
+| `spamhaus-drop` | Netblocks on the Spamhaus DROP list                               | The list is fetched twice a day                  |
+| `reduced-exit`  | Every port outside the Tor reduced exit policy                    | Games, VoIP and services on uncommon ports break |
+
+To stop BitTorrent as far as an exit can, enable both `bittorrent` and
+`reduced-exit`. `bittorrent` alone cannot see encrypted peers.
+
+## Show the policies
+
+```sh
+sudo gvpn-exit-policy list
+sudo gvpn-exit-policy show bittorrent
+```
+
+`list` shows each policy, whether it is on, and whether the firewall holds it.
+`LOADED NO` means that the policy is on but not enforced. The section about
+problems below tells what to do.
+
+## Turn a policy on or off
+
+```sh
+sudo gvpn-exit-policy enable bittorrent
+sudo gvpn-exit-policy disable bittorrent
+```
+
+The change applies at once, also to connections that are already open, except
+for `bittorrent`, which only checks the start of a connection. When you enable
+an IP list, the device fetches it first. If the fetch fails, the policy loads
+with an empty list and the refresh timer tries again at 03:00 and 15:00.
+
+## Add your own policy
+
+1. Write a file named `NAME.policy`. The name has at most 20 characters: `a-z`,
+   `0-9` and `-`.
+2. Copy the file to the device.
+3. Install it: `sudo gvpn-exit-policy add NAME.policy`. The command checks the
+   file and installs nothing when it is invalid.
+4. Turn it on: `sudo gvpn-exit-policy enable NAME`.
+
+A policy with the name of a catalog policy replaces that catalog policy. To
+delete a custom policy, run `sudo gvpn-exit-policy remove NAME`.
+
+This example blocks IRC:
+
+```text
+format 1
+description IRC
+default off
+block-ports tcp 6660:6669,6697
+```
+
+The directives:
+
+| Directive                         | Meaning                                                                  |
+| --------------------------------- | ------------------------------------------------------------------------ |
+| `format 1`                        | Required. The file format version                                        |
+| `description TEXT`                | One line that `list` shows                                               |
+| `default on\|off`                 | Whether the policy is on without an operator choice                      |
+| `feed URL`                        | An https URL of an IPv4 list, one address or CIDR per line. Repeatable   |
+| `min-entries N`, `max-entries N`  | The size a fetched list must have to replace the last good one           |
+| `max-coverage-pct N`              | The largest share of IPv4 a list may block                               |
+| `block-ports tcp\|udp PORTS`      | Block these destination ports: `25`, `6881:6889`, comma-separated        |
+| `allow-ports-only tcp\|udp PORTS` | Block every other destination port of that protocol                      |
+| `match-hex tcp\|udp "PATTERN"`    | Block a payload pattern at the start of a flow. Text and `\|hex bytes\|` |
+
+A protocol is either blocked by port or allowed by port in one policy, not both.
+Lines that start with `#` are comments.
+
+## Where the choices are stored
+
+The choices are in `/var/lib/gvpn-exit/policies/policies.conf`, custom policies
+in `/var/lib/gvpn-exit/policies/custom.d/`. Every deployment reads the same
+files, so an update and a rollback keep them. Do not edit the files by hand. Use
+the command, which writes them safely and applies the change.
+
+## When a policy is not loaded
+
+The exit keeps serving when a policy cannot load. `gvpn-exit-status` then shows
+a FAIL line for it.
+
+1. Read the reason: `journalctl -u gvpn-policy.service -b`.
+2. If the reason is `invalid`, fix the custom file and install it again with
+   `add`.
+3. If the reason is `the firewall refused its rules`, the image's kernel does
+   not support a match the policy uses. Report it with the output of
+   `gvpn-exit-policy list`.
+4. Load the policies again: `sudo gvpn-exit-policy apply`.

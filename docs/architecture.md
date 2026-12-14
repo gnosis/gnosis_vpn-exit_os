@@ -109,6 +109,7 @@ environment for tests.
 | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `/usr/share/gvpn-exit/exit.env`                     | Network, peer pool, shaping, capacity policy and blocklist defaults                                                                                                                                |
 | `/etc/gvpn-exit/exit.env`                           | Device overrides. `load_exit_env` evaluates it once in a subshell that holds the defaults and takes over what it sets, so it can build on a default and a file that fails costs only the overrides |
+| `/usr/share/gvpn-exit/policies.d/`                  | Catalog of [block policies](#block-policies), all off by default                                                                                                                                   |
 | `/usr/share/gvpn-exit/{iptables,ip6tables}.rules`   | Static firewall                                                                                                                                                                                    |
 | `/usr/share/gvpn-exit/hoprd.cfg.yaml`, `hoprd.env`  | hoprd v5 defaults (PIX, Curvy artifacts, v5 data path); the Blokli URL in the file is a placeholder for schema validation; hoprd-run.sh refuses to start without a provisioned URL                 |
 | `/run/hoprd/hoprd.cfg.yaml` (0644)                  | Per-start copy of the template with every `blokli_url` (top level and the PIX pool's own) set to the provisioned endpoint                                                                          |
@@ -132,21 +133,23 @@ without them a snapshot, and therefore the update, fails. All bootc deployments
 share `/var`, so booting another image does not roll application data back (see
 [rollback of application data](#rollback-of-application-data)).
 
-| Path                                       | Content                                                                                                                                                                                                                                    |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `/var/lib/gvpn-exit/identity/` (root 0700) | `provisioned` marker, `serial`, `node.json`, `provisioning.json`                                                                                                                                                                           |
-| `/var/lib/gvpn-exit/creds/` (root 0700)    | TPM2-sealed credentials                                                                                                                                                                                                                    |
-| `/var/lib/gvpn-exit/state/`                | `data-owner`, `data-owner-previous`, `rejected-digests` (last 10), `support-until`, `reachability.json`, `hoprd-host.env`, `capacity.env` (last uplink sample), `hoprd-v5-migrated` (v4-to-v5 cleanup timestamp), watchdog restart counter |
-| `/var/lib/hoprd-v5/` (hoprd 0700)          | Live hoprd v5 DB                                                                                                                                                                                                                           |
-| `/run/hoprd/hopr-v5.id` (hoprd 0600)       | Per-start copy of the sealed identity; the v4 source is untouched, and hoprd may migrate the copy in place                                                                                                                                 |
-| `/var/lib/hoprd-v5.snapshots/<digest>/`    | Pre-update snapshot of the v5 DB (reflink copy); parent root 0700                                                                                                                                                                          |
-| `/var/lib/hoprd-v5.rejected-<epoch>/`      | v5 DB set aside on rollback; data-guard prunes it at the first boot after 7 days                                                                                                                                                           |
-| `/var/lib/hoprd/` (hoprd 0700)             | v4 DB, kept for the migration helper and a rollback to the previous deployment                                                                                                                                                             |
-| `/var/lib/hoprd.snapshots/<digest>/`       | v4 pre-update snapshot, restored by a v4 rollback                                                                                                                                                                                          |
-| `/var/lib/gnosisvpn-server/`               | Server state; peers are ephemeral                                                                                                                                                                                                          |
-| `/var/lib/gvpn-blocklist/blocklist.cidr`   | Feed cache, seeded from the snapshot taken at image build                                                                                                                                                                                  |
-| `/var/lib/node_exporter/textfile/`         | Blocklist and hoprd restart metrics                                                                                                                                                                                                        |
-| `/var/lib/netdata`, `/var/cache/netdata`   | Monitoring data                                                                                                                                                                                                                            |
+| Path                                         | Content                                                                                                                                                                                                                                    |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `/var/lib/gvpn-exit/identity/` (root 0700)   | `provisioned` marker, `serial`, `node.json`, `provisioning.json`                                                                                                                                                                           |
+| `/var/lib/gvpn-exit/creds/` (root 0700)      | TPM2-sealed credentials                                                                                                                                                                                                                    |
+| `/var/lib/gvpn-exit/state/`                  | `data-owner`, `data-owner-previous`, `rejected-digests` (last 10), `support-until`, `reachability.json`, `hoprd-host.env`, `capacity.env` (last uplink sample), `hoprd-v5-migrated` (v4-to-v5 cleanup timestamp), watchdog restart counter |
+| `/var/lib/hoprd-v5/` (hoprd 0700)            | Live hoprd v5 DB                                                                                                                                                                                                                           |
+| `/run/hoprd/hopr-v5.id` (hoprd 0600)         | Per-start copy of the sealed identity; the v4 source is untouched, and hoprd may migrate the copy in place                                                                                                                                 |
+| `/var/lib/hoprd-v5.snapshots/<digest>/`      | Pre-update snapshot of the v5 DB (reflink copy); parent root 0700                                                                                                                                                                          |
+| `/var/lib/hoprd-v5.rejected-<epoch>/`        | v5 DB set aside on rollback; data-guard prunes it at the first boot after 7 days                                                                                                                                                           |
+| `/var/lib/hoprd/` (hoprd 0700)               | v4 DB, kept for the migration helper and a rollback to the previous deployment                                                                                                                                                             |
+| `/var/lib/hoprd.snapshots/<digest>/`         | v4 pre-update snapshot, restored by a v4 rollback                                                                                                                                                                                          |
+| `/var/lib/gnosisvpn-server/`                 | Server state; peers are ephemeral                                                                                                                                                                                                          |
+| `/var/lib/gvpn-exit/policies/` (root 0700)   | Operator block policy choices (`policies.conf`) and custom policies (`custom.d/`); shared by every deployment                                                                                                                              |
+| `/var/lib/gvpn-blocklist/policy-<name>.cidr` | Last good list of each IP-list block policy                                                                                                                                                                                                |
+| `/var/lib/gvpn-blocklist/blocklist.cidr`     | Feed cache, seeded from the snapshot taken at image build                                                                                                                                                                                  |
+| `/var/lib/node_exporter/textfile/`           | Blocklist and hoprd restart metrics                                                                                                                                                                                                        |
+| `/var/lib/netdata`, `/var/cache/netdata`     | Monitoring data                                                                                                                                                                                                                            |
 
 Data ownership and rejections identify deployments by image digest (`sha256:...`
 from `bootc status --format=json`).
@@ -214,8 +217,9 @@ capacity measurement, the VPN server, feed refresh, netprobe, health restarts,
 updates, the support tunnel and the heartbeat, which also needs `fleet.env`.
 
 Of the appliance services, only the firewall, the loopback alias, the cached
-blocklist load, sshd, chronyd, node_exporter and netdata run unprovisioned, plus
-`enroll-tunnel.service` while `support.env` and `enroll.key` exist.
+blocklist load, the block policy load, sshd, chronyd, node_exporter and netdata
+run unprovisioned, plus `enroll-tunnel.service` while `support.env` and
+`enroll.key` exist.
 
 ## Credentials
 
@@ -282,6 +286,9 @@ comes up:
   HTTPS-observed, router-reported), which would otherwise be masqueraded to the
   router or hairpinned to a LAN host. Other publicly addressed LAN destinations
   are not covered.
+- FORWARD from `wggvpn` then jumps to `GVPN_POLICY`, the operator's
+  [block policies](#block-policies). The jump is behind the isolation jump and
+  ahead of the uplink ACCEPT, so a policy can only drop more.
 - `self-ipset.sh` fills `gvpn-self` before `iptables-restore`, which resolves
   set names while loading, and refreshes it after every netprobe run and address
   change.
@@ -447,6 +454,56 @@ can do; a deployment that needs fixed content mirrors the feed and points
 `GVPN_BLOCKLIST_FEEDS` at the mirror
 ([roadmap](roadmap.md#pending-decisions-in-the-code)).
 
+## Block policies
+
+Operators turn on extra blocking by name with `gvpn-exit-policy enable NAME`
+([runbook](block-policies.md)). The FireHOL baseline above is always on and is
+not a policy. The image ships a catalog in `/usr/share/gvpn-exit/policies.d/`,
+every policy off by default:
+
+| Policy          | What it blocks                                                                    | How                                                    |
+| --------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| `bittorrent`    | Plaintext BitTorrent handshakes (TCP and uTP), DHT, UDP and HTTP tracker requests | Payload signatures at the start of a flow; best effort |
+| `smtp`          | Outbound mail to TCP 25                                                           | Port set                                               |
+| `spamhaus-drop` | Spamhaus DROP netblocks                                                           | IP list, refreshed with the baseline feed              |
+| `reduced-exit`  | Every port outside the Tor reduced exit policy                                    | Port allowlist                                         |
+
+The `bittorrent` policy does not see peers that use stream encryption, or
+trackers over HTTPS. Only `reduced-exit` stops those, and it also stops games,
+VoIP and other services on uncommon ports.
+
+The operator's choices (`policies.conf`) and custom policies (`custom.d/`) are
+in `/var/lib/gvpn-exit/policies/`. bootc gives each deployment its own `/etc`,
+so a choice made there after an update would disappear on rollback. `/var` is
+shared by every deployment. A policy file is data in a strict line format
+(`policy.sh`), never shell. An image that meets a newer `format`, an unknown
+directive or an unknown name refuses that policy alone.
+
+Each policy compiles to its own chain, `GVPN_P_<name>`, and `GVPN_POLICY` jumps
+to each enabled one. A policy chain only rejects or drops, so no policy can let
+a packet skip the policies after it. TCP is answered with a reset; other traffic
+is dropped, because an ICMP answer to every blocked UDP packet would come back
+through the tunnel. Port lists are `bitmap:port` sets, IP lists `hash:net` sets.
+Signature rules check TCP in the first 8 packets of a flow (counted in packets,
+because conntrack counts a packet before FORWARD sees it) and UDP within the
+first 160 bytes of the packet.
+
+`gvpn-policy.sh apply` loads the policies in one `iptables-restore --noflush`
+transaction. `gvpn-policy.service` runs it from local data before the VPN server
+starts, and again when the firewall restarts. The policies fail open, per
+policy:
+
+- A policy that does not parse or has no file is skipped and reported.
+- When the firewall refuses the whole transaction, each policy loads on its own,
+  so a kernel without `xt_string` costs only the signature policies.
+- An IP list with no data loads with an empty set. A list outside its own entry
+  and coverage bounds keeps the last good set.
+
+The VPN server does not require the policies. `gvpn-exit-status` reports an
+enabled policy that is not loaded as FAIL, the heartbeat carries the enabled and
+loaded names, and a wanted greenboot check logs it. The check is not required:
+the rollback target would meet the same policy files in `/var`.
+
 ## Reachability
 
 On every provisioned boot until `state/hoprd-host.env` exists,
@@ -489,7 +546,7 @@ skip on unprovisioned devices.
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
 | Required                      | Firewall, data-guard (succeeded), blocklist load, VPN server, node_exporter, netdata and sshd active within 180 s; no VPN-server restart; server API ping; `wggvpn` port and 0600 config; isolation rules, tunnel-ping rule, `gvpn-self` rule and set, IPv6 policies; HTB roots on `wggvpn` and `ifb-gvpn` | Red boot; can roll back |
 | Required while Blokli answers | hoprd active within 180 s, then stable for another 60 s (chain sync is not required)                                                                                                                                                                                                                       | Red boot; can roll back |
-| Wanted                        | Default route and DNS, Blokli, hoprd `/healthyz`, blocklist size, netdata and node_exporter                                                                                                                                                                                                                | Logged only             |
+| Wanted                        | Default route and DNS, Blokli, hoprd `/healthyz`, blocklist size, enabled block policies loaded, netdata and node_exporter                                                                                                                                                                                 | Logged only             |
 
 The wanted DNS check resolves `hub.hoprnet.org` unless `GVPN_DNS_PROBE_HOST`
 names another host.
