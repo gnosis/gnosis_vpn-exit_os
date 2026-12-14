@@ -25,6 +25,42 @@ setup_sandbox() {
   export GVPN_IDENTITY_DIR="${SANDBOX}/identity"
   export GVPN_CREDS_DIR="${SANDBOX}/creds"
   export GVPN_RUN_DIR="${SANDBOX}/run"
+  # The shipped catalog, every policy off by default, and no operator choices.
+  export GVPN_POLICY_CATALOG="${SHARE}/policies.d"
+  export GVPN_POLICY_DIR="${SANDBOX}/policies"
+}
+
+# mock_firewall
+# iptables-restore keeps each load in ${SANDBOX}/restore.N and refuses one
+# whose text matches IPT_REFUSE (a grep pattern), the way a kernel without a
+# match module refuses the whole transaction. `iptables -S GVPN_POLICY` prints
+# the jumps the loads left behind, `iptables -S` the chains in
+# ${SANDBOX}/chains. ipset keeps what it restores in ${SANDBOX}/ipset.in and
+# lists the sets in ${SANDBOX}/sets.
+mock_firewall() {
+  mock_cmd iptables-restore '
+f="${SANDBOX}/restore.$(find "${SANDBOX}" -maxdepth 1 -name "restore.*" | wc -l)"
+cat > "${f}"
+if [[ -n "${IPT_REFUSE:-}" ]] && grep -q -- "${IPT_REFUSE}" "${f}"; then exit 1; fi
+if grep -q "^:GVPN_POLICY " "${f}"; then : > "${SANDBOX}/policy.chain"; fi
+grep "^-A GVPN_POLICY " "${f}" >> "${SANDBOX}/policy.chain" || true'
+  mock_cmd iptables '
+case "$1 ${2:-}" in
+  "-S GVPN_POLICY") cat "${SANDBOX}/policy.chain" 2>/dev/null || true ;;
+  "-S ") cat "${SANDBOX}/chains" 2>/dev/null || true ;;
+esac'
+  mock_cmd ipset '
+case "$1" in
+  restore) cat >> "${SANDBOX}/ipset.in" ;;
+  list) if [[ "${2:-}" == -n ]]; then cat "${SANDBOX}/sets" 2>/dev/null || true; else echo "Number of entries: 0"; fi ;;
+esac'
+}
+
+# The restore text of the last iptables-restore call.
+last_restore() {
+  local n
+  n="$(find "${SANDBOX}" -maxdepth 1 -name 'restore.*' | wc -l)"
+  cat "${SANDBOX}/restore.$((n - 1))"
 }
 
 teardown_sandbox() {

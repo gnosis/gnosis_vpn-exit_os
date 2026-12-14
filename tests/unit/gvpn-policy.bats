@@ -1,0 +1,179 @@
+#!/usr/bin/env bats
+# gvpn-policy.sh loads the enabled block policies into GVPN_POLICY and
+# refreshes the IP lists they name. It fails open per policy: a policy that
+# cannot load costs that policy, never the others or the VPN.
+
+load helpers
+
+setup() {
+  setup_sandbox
+  WORKER="${LIBEXEC}/gvpn-policy.sh"
+  mkdir -p "${GVPN_POLICY_DIR}/custom.d"
+  printf 'GVPN_BLOCKLIST_CACHE_DIR=%s\nGVPN_BLOCKLIST_TEXTFILE_DIR=%s\n' \
+    "${SANDBOX}/cache" "${SANDBOX}/textfile" > "${GVPN_EXIT_OVERRIDES}"
+  mock_firewall
+}
+
+teardown() {
+  teardown_sandbox
+}
+
+enable() {
+  local name
+  for name in "$@"; do echo "enable ${name}" >> "${GVPN_POLICY_DIR}/policies.conf"; done
+}
+
+# A list of COUNT distinct /24s.
+cidrs() {
+  local i
+  for i in $(seq 1 "$1"); do echo "203.$((i / 256)).$((i % 256)).0/24"; done
+}
+
+@test "with nothing enabled, apply leaves an empty GVPN_POLICY" {
+  run "${WORKER}" apply
+  [ "${status}" -eq 0 ]
+  [ "$(last_restore)" = $'*filter\n:GVPN_POLICY - [0:0]\nCOMMIT' ]
+  grep -qx 'iptables-restore --noflush' "${MOCK_LOG}"
+}
+
+@test "apply fills a port policy's set before the rules that name it load" {
+  enable smtp
+  run "${WORKER}" apply
+  echo "${output}"
+  [ "${status}" -eq 0 ]
+  grep -qx 'create gvpn-pstage-[0-9]* bitmap:port range 0-65535' "${SANDBOX}/ipset.in"
+  grep -qx 'add gvpn-pstage-[0-9]* 25' "${SANDBOX}/ipset.in"
+  grep -q '^ipset swap gvpn-pstage-[0-9]* gvpn-p-smtp-tcp$' "${MOCK_LOG}"
+  [ "$(grep -n 'ipset swap' "${MOCK_LOG}" | cut -d: -f1)" -lt "$(grep -n 'iptables-restore' "${MOCK_LOG}" | cut -d: -f1)" ]
+  grep -qxF -- '-A GVPN_POLICY -m comment --comment gvpn-policy:smtp -j GVPN_P_smtp' <<< "$(last_restore)"
+}
+
+@test "port ranges go into the set as ipset ranges" {
+  printf '%s\n' 'format 1' 'block-ports udp 6881:6889,7000' > "${GVPN_POLICY_DIR}/custom.d/ranges.policy"
+  enable ranges
+  run "${WORKER}" apply
+  [ "${status}" -eq 0 ]
+  grep -qx 'add gvpn-pstage-[0-9]* 6881-6889' "${SANDBOX}/ipset.in"
+  grep -qx 'add gvpn-pstage-[0-9]* 7000' "${SANDBOX}/ipset.in"
+}
+
+@test "a disabled policy's chain is flushed in the same load, then deleted" {
+  printf '%s\n' '-P FORWARD DROP' '-N GVPN_POLICY' '-N GVPN_P_old' '-N GVPN_PRIVATE' > "${SANDBOX}/chains"
+  printf '%s\n' gvpn-blocklist gvpn-p-old-tcp gvpn-self > "${SANDBOX}/sets"
+  run "${WORKER}" apply
+  [ "${status}" -eq 0 ]
+  grep -qx ':GVPN_P_old - \[0:0\]' <<< "$(last_restore)"
+  grep -qx 'iptables -X GVPN_P_old' "${MOCK_LOG}"
+  grep -qx 'ipset destroy gvpn-p-old-tcp' "${MOCK_LOG}"
+  ! grep -q 'ipset destroy gvpn-blocklist' "${MOCK_LOG}"
+  ! grep -q 'ipset destroy gvpn-self' "${MOCK_LOG}"
+  ! grep -q 'iptables -X GVPN_PRIVATE' "${MOCK_LOG}"
+}
+
+@test "an invalid or missing policy is skipped and the others still load" {
+  printf '%s\n' 'format 1' 'match-hex tcp "\x13Bit"' > "${GVPN_POLICY_DIR}/custom.d/broken.policy"
+  enable broken smtp gone
+  run "${WORKER}" apply
+  echo "${output}"
+  [ "${status}" -eq 1 ]
+  [[ "${output}" == *"broken: invalid"* ]]
+  [[ "${output}" == *"gone: no such policy"* ]]
+  [ "$(cat "${SANDBOX}/policy.chain")" = '-A GVPN_POLICY -m comment --comment gvpn-policy:smtp -j GVPN_P_smtp' ]
+}
+
+# A kernel without xt_string refuses the whole transaction; every other
+# policy must still load.
+@test "when the policies do not load together, each loads on its own" {
+  enable bittorrent smtp
+  export IPT_REFUSE='-m string'
+  run "${WORKER}" apply
+  echo "${output}"
+  [ "${status}" -eq 1 ]
+  [[ "${output}" == *"bittorrent: the firewall refused its rules"* ]]
+  [ "$(cat "${SANDBOX}/policy.chain")" = '-A GVPN_POLICY -m comment --comment gvpn-policy:smtp -j GVPN_P_smtp' ]
+}
+
+@test "an IP list loads from its cache within the policy's own bounds" {
+  enable spamhaus-drop
+  mkdir -p "${SANDBOX}/cache"
+  cidrs 600 > "${SANDBOX}/cache/policy-spamhaus-drop.cidr"
+  run "${WORKER}" apply
+  echo "${output}"
+  [ "${status}" -eq 0 ]
+  grep -q '^ipset swap gvpn-pstage-[0-9]* gvpn-p-spamhaus-drop$' "${MOCK_LOG}"
+  grep -qx 'add gvpn-pstage-[0-9]* 203.0.1.0/24' "${SANDBOX}/ipset.in"
+}
+
+@test "an IP list without data loads with an empty set" {
+  enable spamhaus-drop
+  run "${WORKER}" apply
+  [ "${status}" -eq 0 ]
+  [[ "${output}" == *"spamhaus-drop: no list data yet"* ]]
+  grep -q '^ipset create gvpn-p-spamhaus-drop hash:net family inet maxelem 16384 -exist$' "${MOCK_LOG}"
+  ! grep -q 'ipset swap' "${MOCK_LOG}"
+  grep -qxF -- '-A GVPN_POLICY -m comment --comment gvpn-policy:spamhaus-drop -j GVPN_P_spamhaus-drop' "${SANDBOX}/policy.chain"
+}
+
+@test "a cache below the policy's minimum keeps the set as it is" {
+  enable spamhaus-drop
+  mkdir -p "${SANDBOX}/cache"
+  cidrs 10 > "${SANDBOX}/cache/policy-spamhaus-drop.cidr"
+  run "${WORKER}" apply
+  [ "${status}" -eq 0 ]
+  ! grep -q 'ipset swap' "${MOCK_LOG}"
+}
+
+@test "refresh fetches over https only and publishes the cache" {
+  enable spamhaus-drop
+  mock_cmd curl 'for i in $(seq 1 700); do echo "198.$((i / 256)).$((i % 256)).0/24 ; SBL$i"; done'
+  run "${WORKER}" refresh
+  echo "${output}"
+  [ "${status}" -eq 0 ]
+  grep -q -- '--proto =https --proto-redir =https .*https://www.spamhaus.org/drop/drop.txt' "${MOCK_LOG}"
+  [ "$(wc -l < "${SANDBOX}/cache/policy-spamhaus-drop.cidr")" -eq 700 ]
+  grep -q '^ipset swap gvpn-pstage-[0-9]* gvpn-p-spamhaus-drop$' "${MOCK_LOG}"
+  grep -qx 'gvpn_policy_fetch_failed{policy="spamhaus-drop"} 0' "${SANDBOX}/textfile/gvpn-policy.prom"
+}
+
+@test "a failed fetch keeps the cache and reports the failure" {
+  enable spamhaus-drop
+  mkdir -p "${SANDBOX}/cache"
+  cidrs 600 > "${SANDBOX}/cache/policy-spamhaus-drop.cidr"
+  mock_cmd curl 'exit 22'
+  run "${WORKER}" refresh
+  # The timer run fails open, like the baseline blocklist.
+  [ "${status}" -eq 0 ]
+  [ "$(wc -l < "${SANDBOX}/cache/policy-spamhaus-drop.cidr")" -eq 600 ]
+  grep -qx 'gvpn_policy_fetch_failed{policy="spamhaus-drop"} 1' "${SANDBOX}/textfile/gvpn-policy.prom"
+  # A named refresh is the operator asking: it says that it failed.
+  run "${WORKER}" refresh spamhaus-drop
+  [ "${status}" -eq 1 ]
+}
+
+@test "refresh never touches the chains" {
+  enable spamhaus-drop smtp
+  mock_cmd curl 'exit 22'
+  run "${WORKER}" refresh
+  ! grep -q iptables-restore "${MOCK_LOG}"
+}
+
+@test "metrics say which enabled policies are loaded" {
+  enable smtp bittorrent
+  export IPT_REFUSE='-m string'
+  run "${WORKER}" apply
+  grep -qx 'gvpn_policy_loaded{policy="smtp"} 1' "${SANDBOX}/textfile/gvpn-policy.prom"
+  grep -qx 'gvpn_policy_loaded{policy="bittorrent"} 0' "${SANDBOX}/textfile/gvpn-policy.prom"
+}
+
+@test "apply waits for a change that holds the policy lock" {
+  enable smtp
+  mkdir -p "${GVPN_RUN_DIR}"
+  hold_lock "${GVPN_RUN_DIR}/policy.lock"
+  "${WORKER}" apply > "${SANDBOX}/apply.out" 2>&1 &
+  local worker=$!
+  sleep 0.5
+  ! grep -q iptables-restore "${MOCK_LOG}"
+  release_lock
+  wait "${worker}"
+  grep -q iptables-restore "${MOCK_LOG}"
+}
