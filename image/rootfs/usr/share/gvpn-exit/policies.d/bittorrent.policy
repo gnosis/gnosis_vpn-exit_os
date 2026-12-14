@@ -1,0 +1,10 @@
+# BitTorrent by its plaintext signatures, at the start of a flow. Best effort:
+# peers that use stream encryption (MSE) and trackers over HTTPS pass.
+format 1
+description BitTorrent handshakes (TCP and uTP), DHT, UDP and HTTP tracker requests; best effort, encrypted peers pass
+default off
+match-hex tcp "|13|BitTorrent protocol"
+match-hex udp "|13|BitTorrent protocol"
+match-hex udp "d1:ad2:id20:"
+match-hex udp "|00 00 04 17 27 10 19 80|"
+match-hex tcp "info_hash="
