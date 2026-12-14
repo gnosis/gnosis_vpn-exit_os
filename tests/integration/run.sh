@@ -236,6 +236,15 @@ device_check() {
   vm_root_bash "source /usr/libexec/gvpn-exit/checks.sh; $1"
 }
 
+# policies_loaded NAME...: GVPN_POLICY jumps to every NAME.
+policies_loaded() {
+  local chain name
+  chain="$(vm sudo iptables -S GVPN_POLICY)" || return 1
+  for name in "$@"; do
+    grep -q "gvpn-policy:${name}" <<< "${chain}" || return 1
+  done
+}
+
 no_interface() {
   local links
   links="$(vm ip -o link show)" || return 1
@@ -328,6 +337,7 @@ common_checks() {
   check "session target alias on lo" session_target_on_lo
   check "firewall loaded" unit_active gvpn-exit-firewall.service
   check "FORWARD isolation" device_check 'iptables -S FORWARD | forward_isolation_ok'
+  check "FORWARD sends clients through the block policies" vm sudo iptables -C FORWARD -i wggvpn -j GVPN_POLICY
   # The verification-ping allowance ahead of the client drop is recognized from
   # WIREGUARD_CIDR and WIREGUARD_ADDRESS, as gvpn-exit-status and greenboot do.
   check "INPUT isolation" device_check 'load_exit_env; iptables -S INPUT | input_isolation_ok'
@@ -519,6 +529,10 @@ cmd_update() {
 
   # The probe is the device's own channel: it must be the image the device
   # would otherwise accept, with the signature stripped.
+  # Policy choices live in /var: the new deployment must load them too.
+  check "block policies enable before the update" vm sudo gvpn-exit-policy enable smtp
+  check "the bittorrent policy loads on this kernel" vm sudo gvpn-exit-policy enable bittorrent
+
   "${PUBLISH}" unsigned-probe "${tracked##*:}"
   check "an unsigned image is refused by bootc" unsigned_refused "${tracked}"
 
@@ -551,6 +565,7 @@ cmd_update() {
   wait_for_reboot "${boot}"
 
   check "booted the update" [ "$(bootc_field '.status.booted.image.imageDigest')" = "${channel_digest}" ]
+  check "the enabled block policies load after the update" policies_loaded smtp bittorrent
   check "update preserves the announcement address" [ "$(vm sudo cat /var/lib/gvpn-exit/state/hoprd-host.env)" = "${address}" ]
   check "the previous deployment is the rollback" [ "$(bootc_field '.status.rollback.image.imageDigest')" = "${before}" ]
   check "the update owns the hoprd data" [ "$(vm sudo cat /var/lib/gvpn-exit/state/data-owner)" = "${channel_digest}" ]
