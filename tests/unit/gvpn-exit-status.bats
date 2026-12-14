@@ -531,3 +531,25 @@ esac'
   [[ "${output}" == *"== WireGuard =="*"skipped (provisioning state unknown, use sudo)"* ]]
   [[ "${output}" == *"summary: 0 FAIL, 1 WARN"* ]]
 }
+
+@test "firewall reports no block policies when none is enabled" {
+  run "${CLI}"
+  [[ "${output}" == *"block policies:"*"none enabled"* ]]
+}
+
+# Fail open keeps the exit serving, so the diagnostic is where an operator
+# learns that a policy they rely on is not enforced.
+@test "an enabled policy that is not loaded fails the diagnostic" {
+  mkdir -p "${GVPN_POLICY_DIR}"
+  printf '%s\n' 'enable smtp' 'enable bittorrent' > "${GVPN_POLICY_DIR}/policies.conf"
+  mock_cmd iptables '
+case "$2" in
+  FORWARD) printf "%s\n" "-P FORWARD DROP" "-A FORWARD -i wggvpn -j GVPN_PRIVATE" "-A FORWARD -i wggvpn -o lan0 -j ACCEPT" ;;
+  INPUT) printf "%s\n" "-P INPUT DROP" "-A INPUT -i wggvpn -j DROP" ;;
+  GVPN_POLICY) printf "%s\n" "-N GVPN_POLICY" "-A GVPN_POLICY -m comment --comment \"gvpn-policy:smtp\" -j GVPN_P_smtp" ;;
+esac'
+  run "${CLI}"
+  [ "${status}" -eq 1 ]
+  [[ "${output}" == *"policy smtp:"*"ok (loaded)"* ]]
+  [[ "${output}" == *"policy bittorrent:"*"FAIL (enabled, not loaded"* ]]
+}

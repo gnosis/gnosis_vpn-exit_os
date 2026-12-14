@@ -28,6 +28,8 @@ set -euo pipefail
 
 # shellcheck source=lib.sh
 source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/lib.sh"
+# shellcheck source=policy.sh
+source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/policy.sh"
 load_exit_env
 
 GVPN_FLEET_ENV="${GVPN_FLEET_ENV:-/etc/gvpn-exit/fleet.env}"
@@ -86,6 +88,19 @@ blocklist_age_s() {
   fi
 }
 
+# The block policies the operator enabled and the ones the firewall holds,
+# so the fleet sees an exit whose policy is not enforced.
+policies_json() {
+  local chain
+  # Read first: a failing iptables in the pipeline would fail it under
+  # pipefail and leave no list at all.
+  chain="$(iptables -S GVPN_POLICY 2>/dev/null || true)"
+  jq -n \
+    --argjson enabled "$(enabled_policies | jq -R . | jq -sc .)" \
+    --argjson loaded "$(loaded_policies <<< "${chain}" | jq -R . | jq -sc .)" \
+    '{enabled: $enabled, loaded: $loaded}'
+}
+
 local_value() {
   if [[ -s "$1" ]]; then
     cat "$1"
@@ -108,13 +123,15 @@ health_json() {
     --argjson blocklist_age "${blocklist:-null}" \
     --arg staged "${staged}" \
     --arg support_until "${support_until}" \
+    --argjson policies "$(policies_json)" \
     '{
       hoprd: $hoprd,
       hoprd_api: $hoprd_api,
       vpn_server: $vpn_server,
       blocklist_age_s: $blocklist_age,
       staged_digest: ($staged | select(. != "") // null),
-      support_until: ($support_until | select(. != "") // null)
+      support_until: ($support_until | select(. != "") // null),
+      policies: $policies
     }'
 }
 

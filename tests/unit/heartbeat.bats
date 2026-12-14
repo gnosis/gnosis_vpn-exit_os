@@ -293,3 +293,14 @@ esac'
 
   [ "$(payload .health.staged_digest)" = "sha256:next" ]
 }
+
+@test "reports the enabled and the loaded block policies" {
+  mkdir -p "${GVPN_POLICY_DIR}"
+  printf '%s\n' 'enable smtp' 'enable bittorrent' > "${GVPN_POLICY_DIR}/policies.conf"
+  mock_cmd iptables 'printf "%s\n" "-N GVPN_POLICY" "-A GVPN_POLICY -m comment --comment \"gvpn-policy:smtp\" -j GVPN_P_smtp"'
+
+  run "${LIBEXEC}/heartbeat.sh"
+
+  [ "$(payload '.health.policies.enabled | join(",")')" = "smtp,bittorrent" ]
+  [ "$(payload '.health.policies.loaded | join(",")')" = "smtp" ]
+}

@@ -18,6 +18,8 @@ LIBEXEC_DIR="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../libexec/gvpn-exi
 source "${LIBEXEC_DIR}/checks.sh"
 # shellcheck source=SCRIPTDIR/../libexec/gvpn-exit/netprobe.sh
 source "${LIBEXEC_DIR}/netprobe.sh"
+# shellcheck source=SCRIPTDIR/../libexec/gvpn-exit/policy.sh
+source "${LIBEXEC_DIR}/policy.sh"
 # The firewall checks compare the live ruleset with the values the hooks build
 # it from, so the device overrides have to be loaded here too.
 load_exit_env
@@ -234,6 +236,7 @@ firewall() {
     field "client tunnel ping" "${NEEDS_ROOT}"
     field "IPv6 policies" "${NEEDS_ROOT}"
     field "blocklist" "${NEEDS_ROOT}"
+    field "block policies" "${NEEDS_ROOT}"
     return 0
   fi
   if iptables -S FORWARD 2>/dev/null | forward_isolation_ok; then
@@ -267,6 +270,27 @@ firewall() {
   else
     report "blocklist" "$(severity_for blocklist-small)" "${entries:-0} entries, expected >= ${GVPN_BLOCKLIST_MIN_ENTRIES}"
   fi
+  block_policies
+}
+
+# One line per enabled block policy. The policies fail open, so this is
+# where an operator sees that one they rely on is not enforced.
+block_policies() {
+  local name loaded
+  local -a enabled
+  mapfile -t enabled < <(enabled_policies)
+  if (( ${#enabled[@]} == 0 )); then
+    field "block policies" "none enabled"
+    return 0
+  fi
+  loaded=" $(iptables -S GVPN_POLICY 2>/dev/null | loaded_policies | tr '\n' ' ' || true) "
+  for name in "${enabled[@]}"; do
+    if [[ "${loaded}" == *" ${name} "* ]]; then
+      report "policy ${name}" ok "loaded"
+    else
+      report "policy ${name}" FAIL "enabled, not loaded; see journalctl -u gvpn-policy.service"
+    fi
+  done
 }
 
 hoprd_status() {

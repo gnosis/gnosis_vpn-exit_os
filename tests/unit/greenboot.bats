@@ -420,3 +420,20 @@ echo "qdisc htb 1: root refcnt 2 r2q 10"'
   [ "${status}" -eq 1 ]
   grep -q '^curl .*https://blokli.example/graphql$' "${MOCK_LOG}"
 }
+
+@test "the policy check reports an enabled policy that is not loaded, without a red boot" {
+  provision_sandbox
+  mkdir -p "${GVPN_POLICY_DIR}"
+  printf '%s\n' 'enable smtp' 'enable bittorrent' > "${GVPN_POLICY_DIR}/policies.conf"
+  mock_cmd iptables 'printf "%s\n" "-A GVPN_POLICY -m comment --comment gvpn-policy:smtp -j GVPN_P_smtp"'
+  # Wanted, never required: policy files are shared by every deployment, so a
+  # rollback target would fail on the same file.
+  [ ! -e "${GREENBOOT}/check/required.d/55-gvpn-policies.sh" ]
+  run "${GREENBOOT}/check/wanted.d/55-gvpn-policies.sh"
+  [ "${status}" -eq 1 ]
+  [[ "${output}" == *"not loaded: bittorrent"* ]]
+
+  printf '%s\n' 'enable smtp' > "${GVPN_POLICY_DIR}/policies.conf"
+  run "${GREENBOOT}/check/wanted.d/55-gvpn-policies.sh"
+  [ "${status}" -eq 0 ]
+}
