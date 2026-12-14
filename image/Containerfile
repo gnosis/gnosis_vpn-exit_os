@@ -217,7 +217,7 @@ RUN systemctl enable \
       gvpn-exit-loopback-alias.service \
       gvpn-exit-account-migrate.service \
       hoprd.service gnosisvpn-server.service \
-      gvpn-blocklist-boot.service gvpn-blocklist-refresh.timer \
+      gvpn-blocklist-boot.service gvpn-blocklist-refresh.timer gvpn-policy.service \
       gvpn-exit-netprobe.timer gvpn-exit-heartbeat.timer \
       hoprd-health.timer hoprd-preventive-restart.timer \
       node_exporter.service netdata.service \

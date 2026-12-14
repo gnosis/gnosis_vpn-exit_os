@@ -1,0 +1,26 @@
+[Unit]
+Description=Load the GnosisVPN operator block policies
+Documentation=file:///usr/share/gvpn-exit/policies.d
+# Loads from local data only, before the VPN server forwards its first packet.
+# The VPN server does not require this unit: a policy that cannot load is
+# reported (gvpn-exit-status, metrics) and the exit keeps serving. PartOf=
+# reloads the policies when the firewall restarts, because the static ruleset
+# empties GVPN_POLICY.
+Requires=gvpn-exit-firewall.service
+After=gvpn-exit-firewall.service gvpn-blocklist-boot.service
+PartOf=gvpn-exit-firewall.service
+Before=gnosisvpn-server.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/gvpn-exit/gvpn-policy.sh apply
+# Runs as root on operator-written data. ProtectSystem=full rather than
+# strict: iptables-restore takes its lock in /run.
+NoNewPrivileges=yes
+ProtectSystem=full
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -8,6 +8,9 @@
 :FORWARD DROP [0:0]
 :OUTPUT ACCEPT [0:0]
 :GVPN_PRIVATE - [0:0]
+# Operator block policies; gvpn-policy.sh fills it with one jump per enabled
+# policy.
+:GVPN_POLICY - [0:0]
 # Private and special-purpose destinations VPN clients must never reach
 # (LAN, CGNAT space, link-local, loopback, "this network", multicast, reserved).
 -A GVPN_PRIVATE -d 10.0.0.0/8 -j DROP
@@ -52,5 +55,7 @@
 -A INPUT -i lan0 -p icmp -m icmp --icmp-type 8 -j ACCEPT
 # FORWARD (static part): unconditional LAN/host isolation, then return traffic
 -A FORWARD -i wggvpn -j GVPN_PRIVATE
+# Behind isolation and ahead of the uplink ACCEPT wg-hooks.sh appends.
+-A FORWARD -i wggvpn -j GVPN_POLICY
 -A FORWARD -o wggvpn -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
 COMMIT
