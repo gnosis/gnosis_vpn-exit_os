@@ -218,3 +218,36 @@ cidrs() {
   wait "${worker}"
   grep -q '^ipset swap gvpn-pstage-[0-9]* gvpn-p-spamhaus-drop$' "${MOCK_LOG}"
 }
+
+# A policy the firewall refuses in the one-by-one fallback keeps no jump, so
+# its old chain and sets would linger with their old rules.
+@test "a policy refused in the fallback loses its old chain and sets" {
+  printf '%s\n' '-N GVPN_POLICY' '-N GVPN_P_smtp' '-N GVPN_P_bittorrent' > "${SANDBOX}/chains"
+  enable smtp bittorrent
+  export IPT_REFUSE='-m string'
+  run "${WORKER}" apply
+  grep -qx 'iptables -F GVPN_P_bittorrent' "${MOCK_LOG}"
+  grep -qx 'iptables -X GVPN_P_bittorrent' "${MOCK_LOG}"
+  ! grep -q 'iptables -X GVPN_P_smtp' "${MOCK_LOG}"
+}
+
+@test "a set the policy no longer uses is destroyed" {
+  printf '%s\n' 'format 1' 'block-ports udp 7000' > "${GVPN_POLICY_DIR}/custom.d/ranges.policy"
+  enable ranges
+  echo 'bitmap:port range 0-65535' > "${SANDBOX}/sets.d/gvpn-p-ranges-tcp"
+  run "${WORKER}" apply
+  [ "${status}" -eq 0 ]
+  grep -qx 'ipset destroy gvpn-p-ranges-tcp' "${MOCK_LOG}"
+  ! grep -q 'ipset destroy gvpn-p-ranges-udp' "${MOCK_LOG}"
+}
+
+@test "a refused policy is not reported loaded because a longer name loaded" {
+  printf '%s\n' 'format 1' 'block-ports tcp 2525' > "${GVPN_POLICY_DIR}/custom.d/smtp-extra.policy"
+  enable smtp smtp-extra
+  export IPT_REFUSE='^-A GVPN_P_smtp '
+  run "${WORKER}" apply
+  echo "${output}"
+  [ "${status}" -eq 1 ]
+  [[ "${output}" == *"smtp-extra: loaded"* ]]
+  ! grep -qx 'smtp: loaded' <<< "${output}"
+}

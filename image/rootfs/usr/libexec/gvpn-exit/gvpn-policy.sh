@@ -125,14 +125,24 @@ load_list_from_cache() {
 }
 
 # prepare_sets NAME: every set NAME's rules name, filled from local data.
+# PREPARED_SETS lists them afterwards.
 prepare_sets() {
   local name="$1" set
   set="$(policy_set "${name}")"
+  PREPARED_SETS=""
   if (( ${#P_FEEDS[@]} > 0 )); then
     load_list_from_cache "${name}" || return 1
+    PREPARED_SETS+=" ${set}"
   fi
-  [[ -z "${P_BLOCK_TCP}${P_ALLOW_TCP}" ]] || load_port_set "${set}-tcp" "${P_BLOCK_TCP}${P_ALLOW_TCP}" || return 1
-  [[ -z "${P_BLOCK_UDP}${P_ALLOW_UDP}" ]] || load_port_set "${set}-udp" "${P_BLOCK_UDP}${P_ALLOW_UDP}" || return 1
+  if [[ -n "${P_BLOCK_TCP}${P_ALLOW_TCP}" ]]; then
+    load_port_set "${set}-tcp" "${P_BLOCK_TCP}${P_ALLOW_TCP}" || return 1
+    PREPARED_SETS+=" ${set}-tcp"
+  fi
+  if [[ -n "${P_BLOCK_UDP}${P_ALLOW_UDP}" ]]; then
+    load_port_set "${set}-udp" "${P_BLOCK_UDP}${P_ALLOW_UDP}" || return 1
+    PREPARED_SETS+=" ${set}-udp"
+  fi
+  return 0
 }
 
 restore() {
@@ -166,8 +176,9 @@ write_metrics() {
 }
 
 cmd_apply() {
-  local name file rc=0 stale="" chain set in_use=" "
+  local name file rc=0 stale="" chain set in_use=" " keep=" " loaded
   local -a valid=()
+  local -A sets_of=()
   WORK="$(mktemp -d)"
   while IFS= read -r name; do
     if ! file="$(policy_file "${name}")"; then
@@ -188,7 +199,8 @@ cmd_apply() {
       continue
     fi
     valid+=("${name}")
-    in_use+="$(policy_chain "${name}") $(policy_set "${name}") $(policy_set "${name}")-tcp $(policy_set "${name}")-udp "
+    sets_of["${name}"]="${PREPARED_SETS}"
+    in_use+="$(policy_chain "${name}") "
   done < <(enabled_policies)
 
   for chain in $(iptables -S 2>/dev/null | sed -n 's/^-N \(GVPN_P_[a-z0-9-]*\)$/\1/p'); do
@@ -206,15 +218,22 @@ cmd_apply() {
     done
   fi
 
-  for chain in ${stale}; do
+  # Everything that belongs to no loaded policy goes: the chains of disabled
+  # policies and of policies the fallback refused, and the sets of both and
+  # the ones a policy stopped using. A chain goes before the sets it names.
+  loaded=" $(iptables -S GVPN_POLICY 2>/dev/null | loaded_policies | tr '\n' ' ' || true) "
+  for name in "${valid[@]}"; do
+    [[ "${loaded}" == *" ${name} "* ]] || continue
+    echo "${name}: loaded"
+    keep+="$(policy_chain "${name}")${sets_of[${name}]} "
+  done
+  for chain in $(iptables -S 2>/dev/null | sed -n 's/^-N \(GVPN_P_[a-z0-9-]*\)$/\1/p'); do
+    [[ "${keep}" == *" ${chain} "* ]] && continue
+    iptables -F "${chain}" 2>/dev/null || true
     iptables -X "${chain}" 2>/dev/null || true
   done
   for set in $(ipset list -n 2>/dev/null | grep '^gvpn-p-' || true); do
-    [[ "${in_use}" == *" ${set} "* ]] || ipset destroy "${set}" 2>/dev/null || true
-  done
-
-  for name in "${valid[@]}"; do
-    [[ "$(iptables -S GVPN_POLICY 2>/dev/null | loaded_policies)" == *"${name}"* ]] && echo "${name}: loaded"
+    [[ "${keep}" == *" ${set} "* ]] || ipset destroy "${set}" 2>/dev/null || true
   done
   write_metrics
   return "${rc}"

@@ -241,7 +241,7 @@ policies_loaded() {
   local chain name
   chain="$(vm sudo iptables -S GVPN_POLICY)" || return 1
   for name in "$@"; do
-    grep -q "gvpn-policy:${name}" <<< "${chain}" || return 1
+    grep -qE -- "--comment \"?gvpn-policy:${name}\"? " <<< "${chain}" || return 1
   done
 }
 
