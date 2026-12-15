@@ -98,12 +98,17 @@ cmd_show() {
 }
 
 cmd_enable() {
-  local name="$1"
+  local name="$1" target
   valid_policy "${name}"
-  [[ -z "${P_DEPRECATED}" ]] || log "WARN ${name} is deprecated; it loads as ${P_DEPRECATED}"
+  target="${name}"
+  if [[ -n "${P_DEPRECATED}" ]]; then
+    target="${P_DEPRECATED}"
+    log "WARN ${name} is deprecated; it loads as ${target}"
+    valid_policy "${target}"
+  fi
   set_choice "${name}" enable
   if (( ${#P_FEEDS[@]} > 0 )); then
-    "${POLICY_BIN}" refresh "${name}" || log "WARN ${name}: the list could not be fetched; it loads empty and the refresh timer retries"
+    "${POLICY_BIN}" refresh "${target}" || log "WARN ${target}: the list could not be fetched; it loads empty and the refresh timer retries"
   fi
   apply
 }

@@ -270,18 +270,32 @@ known_policies() {
   done | sort -u
 }
 
+# policy_target NAME: the policy NAME stands for. A deprecated policy stands
+# for its replacement; every other name, also one without a file, for itself.
+policy_target() {
+  local file
+  if file="$(policy_file "$1")" && parse_policy "${file}" 2>/dev/null && [[ -n "${P_DEPRECATED}" ]]; then
+    echo "${P_DEPRECATED}"
+  else
+    echo "$1"
+  fi
+}
+
 # enabled_policies: the policies that are on, in order. A policy whose
 # default is on starts enabled; then each enable or disable line of
 # policies.conf applies in turn, so the operator's last word per policy
-# wins. An enabled deprecated policy stands for its replacement. A name with
-# no file stays in the list, so the caller can report it.
+# wins. Each line is read as the policy its name stands for, so `disable smtp`
+# also undoes an earlier `enable` of a deprecated name of smtp. A name with no
+# file stays in the list, so the caller can report it.
 enabled_policies() {
   local name verb rest file conf="${GVPN_POLICY_DIR}/policies.conf" kept
-  local -a enabled=() resolved=()
+  local -a enabled=()
   while IFS= read -r name; do
     file="$(policy_file "${name}")" || continue
     parse_policy "${file}" 2>/dev/null || continue
-    [[ "${P_DEFAULT}" == on ]] && enabled+=("${name}")
+    [[ "${P_DEFAULT}" == on ]] || continue
+    name="$(policy_target "${name}")"
+    [[ " ${enabled[*]} " == *" ${name} "* ]] || enabled+=("${name}")
   done < <(known_policies)
   if [[ -f "${conf}" ]]; then
     while read -r verb name rest || [[ -n "${verb}" ]]; do
@@ -290,6 +304,7 @@ enabled_policies() {
         || ! policy_name_ok "${name:-}"; then
         continue
       fi
+      name="$(policy_target "${name}")"
       kept=()
       for file in "${enabled[@]}"; do
         [[ "${file}" == "${name}" ]] || kept+=("${file}")
@@ -298,13 +313,7 @@ enabled_policies() {
       [[ "${verb}" == enable ]] && enabled+=("${name}")
     done < "${conf}"
   fi
-  for name in "${enabled[@]}"; do
-    if file="$(policy_file "${name}")" && parse_policy "${file}" 2>/dev/null && [[ -n "${P_DEPRECATED}" ]]; then
-      name="${P_DEPRECATED}"
-    fi
-    [[ " ${resolved[*]} " == *" ${name} "* ]] || resolved+=("${name}")
-  done
-  (( ${#resolved[@]} == 0 )) || printf '%s\n' "${resolved[@]}"
+  (( ${#enabled[@]} == 0 )) || printf '%s\n' "${enabled[@]}"
 }
 
 # loaded_policies < `iptables -S GVPN_POLICY`: the policies GVPN_POLICY jumps

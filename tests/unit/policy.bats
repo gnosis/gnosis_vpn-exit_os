@@ -218,6 +218,15 @@ render() {
   [ "${output}" = smtp ]
 }
 
+# list shows the deprecated name off and its replacement on, so disabling the
+# replacement must undo an earlier enable of the old name.
+@test "disabling the replacement turns off a deprecated name enabled earlier" {
+  custom oldname 'format 1' 'deprecated smtp'
+  printf '%s\n' 'enable oldname' 'disable smtp' > "${GVPN_POLICY_DIR}/policies.conf"
+  run lib enabled_policies
+  [ -z "${output}" ]
+}
+
 @test "an enabled name without a policy file is still reported as enabled" {
   echo 'enable gone' > "${GVPN_POLICY_DIR}/policies.conf"
   run lib enabled_policies

@@ -49,6 +49,14 @@ teardown() {
   [ "$(cat "${MOCK_LOG}")" = $'gvpn-policy refresh spamhaus-drop\ngvpn-policy apply' ]
 }
 
+@test "enabling a deprecated name fetches the list of its replacement" {
+  printf '%s\n' 'format 1' 'deprecated spamhaus-drop' > "${GVPN_POLICY_DIR}/custom.d/old-drop.policy"
+  run "${CLI}" enable old-drop
+  echo "${output}"
+  [ "${status}" -eq 0 ]
+  grep -qx 'gvpn-policy refresh spamhaus-drop' "${MOCK_LOG}"
+}
+
 @test "enable then disable leaves one line per policy" {
   "${CLI}" enable smtp
   "${CLI}" enable bittorrent
