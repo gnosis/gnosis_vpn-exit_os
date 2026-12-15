@@ -46,7 +46,7 @@ with an empty list and the refresh timer tries again at 03:00 and 15:00.
 ## Add your own policy
 
 1. Write a file named `NAME.policy`. The name has at most 20 characters: `a-z`,
-   `0-9` and `-`.
+   `0-9` and `-`, and does not start with `-`.
 2. Copy the file to the device.
 3. Install it: `sudo gvpn-exit-policy add NAME.policy`. The command checks the
    file and installs nothing when it is invalid.
@@ -87,17 +87,17 @@ timer fetches it at 03:00 and 15:00.
 
 The directives:
 
-| Directive                         | Meaning                                                                  |
-| --------------------------------- | ------------------------------------------------------------------------ |
-| `format 1`                        | Required. The file format version                                        |
-| `description TEXT`                | One line that `list` shows                                               |
-| `default on\|off`                 | Whether the policy is on without an operator choice                      |
-| `feed URL`                        | An https URL of an IPv4 list, one address or CIDR per line. Repeatable   |
-| `min-entries N`, `max-entries N`  | The size a fetched list must have to replace the last good one           |
-| `max-coverage-pct N`              | The largest share of IPv4 a list may block                               |
-| `block-ports tcp\|udp PORTS`      | Block these destination ports: `25`, `6881:6889`, comma-separated        |
-| `allow-ports-only tcp\|udp PORTS` | Block every other destination port of that protocol                      |
-| `match-hex tcp\|udp "PATTERN"`    | Block a payload pattern at the start of a flow. Text and `\|hex bytes\|` |
+| Directive                         | Meaning                                                                             |
+| --------------------------------- | ----------------------------------------------------------------------------------- |
+| `format 1`                        | Required. The file format version                                                   |
+| `description TEXT`                | One line that `list` shows                                                          |
+| `default on\|off`                 | Whether the policy is on without an operator choice                                 |
+| `feed URL`                        | An https URL of an IPv4 list, one address or CIDR per line. Repeatable              |
+| `min-entries N`, `max-entries N`  | The size a fetched list must have to replace the last good one; min at most max     |
+| `max-coverage-pct N`              | The largest share of IPv4 a list may block                                          |
+| `block-ports tcp\|udp PORTS`      | Block these destination ports: `25`, `6881:6889`, comma-separated, no leading zeros |
+| `allow-ports-only tcp\|udp PORTS` | Block every other destination port of that protocol                                 |
+| `match-hex tcp\|udp "PATTERN"`    | Block a payload pattern at the start of a flow. Text and `\|hex bytes\|`            |
 
 A protocol is either blocked by port or allowed by port in one policy, not both.
 Lines that start with `#` are comments.

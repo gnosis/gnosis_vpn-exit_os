@@ -78,7 +78,8 @@ render() {
 }
 
 @test "ports are 1 to 65535 and ranges ascend" {
-  for spec in 0 65536 '25,' '30:20' 'abc' '25 26' '-1'; do
+  # ipset reads a leading zero as octal: 025 would block port 21.
+  for spec in 0 65536 '25,' '30:20' 'abc' '25 26' '-1' 025 080 '1:025' 00025; do
     run parse_ok 'format 1' "block-ports tcp ${spec}"
     [ "${status}" -ne 0 ] || { echo "accepted '${spec}'"; false; }
   done
@@ -86,6 +87,17 @@ render() {
   [ "${status}" -eq 0 ]
   run parse_ok 'format 1' 'block-ports icmp 1'
   [ "${status}" -ne 0 ]
+}
+
+# A list can never pass bounds whose minimum exceeds the maximum, so every
+# fetch would be refused.
+@test "min-entries may not exceed max-entries" {
+  run parse_ok 'format 1' 'feed https://example.org/l.txt' 'min-entries 500' 'max-entries 100'
+  [ "${status}" -ne 0 ]
+  run parse_ok 'format 1' 'feed https://example.org/l.txt' 'min-entries 70000'
+  [ "${status}" -ne 0 ]
+  run parse_ok 'format 1' 'feed https://example.org/l.txt' 'min-entries 100' 'max-entries 100'
+  [ "${status}" -eq 0 ]
 }
 
 @test "one protocol is either blocked by port or allowed by port, not both" {

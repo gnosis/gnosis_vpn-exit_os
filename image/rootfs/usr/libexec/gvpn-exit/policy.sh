@@ -65,14 +65,14 @@ policy_source() {
 }
 
 # ports_ok SPEC: a comma-separated list of ports and ascending ranges A:B,
-# each port 1..65535.
+# each port 1..65535 without leading zeros: ipset reads 025 as octal, port 21.
 ports_ok() {
   local spec="$1" item low high
   local -a items
   [[ "${spec}" =~ ^[0-9:]+(,[0-9:]+)*$ ]] || return 1
   IFS=, read -r -a items <<< "${spec}"
   for item in "${items[@]}"; do
-    [[ "${item}" =~ ^([0-9]{1,5})(:([0-9]{1,5}))?$ ]] || return 1
+    [[ "${item}" =~ ^([1-9][0-9]{0,4})(:([1-9][0-9]{0,4}))?$ ]] || return 1
     low=$((10#${BASH_REMATCH[1]}))
     high=$((10#${BASH_REMATCH[3]:-${BASH_REMATCH[1]}}))
     (( low >= 1 && high <= 65535 )) || return 1
@@ -170,6 +170,10 @@ parse_policy() {
     esac
   done < "${file}"
   [[ -n "${P_FORMAT}" ]] || { echo "${file}: no format line" >&2; return 1; }
+  if (( P_MIN_ENTRIES > P_MAX_ENTRIES )); then
+    echo "${file}: min-entries ${P_MIN_ENTRIES} is more than max-entries ${P_MAX_ENTRIES}" >&2
+    return 1
+  fi
   if [[ -n "${P_BLOCK_TCP}" && -n "${P_ALLOW_TCP}" ]] || [[ -n "${P_BLOCK_UDP}" && -n "${P_ALLOW_UDP}" ]]; then
     echo "${file}: a protocol is either blocked by port or allowed by port, not both" >&2
     return 1
