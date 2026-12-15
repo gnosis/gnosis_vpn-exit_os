@@ -193,3 +193,21 @@ cidrs() {
   wait "${worker}"
   grep -q iptables-restore "${MOCK_LOG}"
 }
+
+# A slow feed must not hold the lock that every policy change and the boot
+# load wait for: the download runs unlocked, only the swap takes the lock.
+@test "refresh downloads without the policy lock and swaps under it" {
+  enable spamhaus-drop
+  mock_cmd curl 'for i in $(seq 1 700); do echo "198.$((i / 256)).$((i % 256)).0/24"; done'
+  mkdir -p "${GVPN_RUN_DIR}"
+  hold_lock "${GVPN_RUN_DIR}/policy.lock"
+  "${WORKER}" refresh > "${SANDBOX}/refresh.out" 2>&1 &
+  local worker=$! i
+  for i in $(seq 1 50); do grep -q '^curl ' "${MOCK_LOG}" && break; sleep 0.1; done
+  sleep 0.3
+  grep -q '^curl ' "${MOCK_LOG}"
+  ! grep -q 'ipset swap' "${MOCK_LOG}"
+  release_lock
+  wait "${worker}"
+  grep -q '^ipset swap gvpn-pstage-[0-9]* gvpn-p-spamhaus-drop$' "${MOCK_LOG}"
+}

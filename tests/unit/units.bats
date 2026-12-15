@@ -316,3 +316,9 @@ unit_text() {
   grep -qx 'd /var/lib/gvpn-exit/policies 0700 root root -' "${ROOTFS}/usr/lib/tmpfiles.d/gvpn-exit.conf"
   grep -qx 'd /var/lib/gvpn-exit/policies/custom.d 0700 root root -' "${ROOTFS}/usr/lib/tmpfiles.d/gvpn-exit.conf"
 }
+
+# A refresh the timer catches up on at boot must not run ahead of the policy
+# load that the VPN server is ordered after.
+@test "the feed refresh runs after the policy load" {
+  unit_text gvpn-blocklist-refresh.service | grep -q '^After=.*gvpn-policy.service'
+}

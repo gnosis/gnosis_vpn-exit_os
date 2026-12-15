@@ -10,6 +10,9 @@
 #                 cache and swap it into its set. Never touches the chains.
 #   refresh NAME  the same for one policy; exits 1 when its fetch fails.
 #
+# apply runs under /run/gvpn-exit/policy.lock, which gvpn-exit-policy takes for
+# every change. refresh downloads without it and takes it only to swap.
+#
 # Fail open, per policy: a policy that does not parse, has no file or that the
 # firewall refuses is reported and skipped; the others still load. When the
 # whole transaction is refused (a kernel without xt_string, for example), each
@@ -215,21 +218,19 @@ cmd_apply() {
   return "${rc}"
 }
 
-# refresh_one NAME: fetch NAME's feeds and swap the list in. Returns 1 when
-# the list could not be refreshed; the last good list stays.
-refresh_one() {
-  local name="$1" cache all url why
-  cache="$(cache_file "${name}")"
+# fetch_list NAME: download NAME's feeds into ${WORK}/NAME.cidr and check the
+# list against the policy's bounds. Runs without the policy lock: a slow feed
+# must not hold up a policy change or the boot load.
+fetch_list() {
+  local name="$1" all url why
   all="${WORK}/${name}.cidr"
   : > "${all}"
-  mkdir -p "${CACHE_DIR}"
   for url in "${P_FEEDS[@]}"; do
     # https on every redirect too, as for the baseline blocklist.
     if ! curl -fsSL --proto =https --proto-redir =https \
       --max-time "${CURL_TIMEOUT}" --max-filesize "${MAX_FILESIZE}" \
       --retry 3 --retry-delay 5 "${url}" > "${WORK}/feed"; then
       echo "${name}: cannot fetch ${url}; keeping the last good list"
-      touch "${cache}.failed"
       return 1
     fi
     parse_feed < "${WORK}/feed" >> "${all}"
@@ -237,12 +238,19 @@ refresh_one() {
   sort -u "${all}" -o "${all}"
   if ! why="$(list_ok "${all}")"; then
     echo "${name}: the fetched list has ${why}; keeping the last good list"
-    touch "${cache}.failed"
     return 1
   fi
+}
+
+# publish_list NAME: swap the fetched list into NAME's set and make it the
+# cache. Runs under the policy lock.
+publish_list() {
+  local name="$1" cache all
+  cache="$(cache_file "${name}")"
+  all="${WORK}/${name}.cidr"
+  mkdir -p "${CACHE_DIR}"
   if ! swap_set "$(policy_set "${name}")" "$(list_set_type)" "${all}"; then
     echo "${name}: the list failed ipset validation; keeping the last good list"
-    touch "${cache}.failed"
     return 1
   fi
   cp "${all}" "${cache}.tmp" && mv "${cache}.tmp" "${cache}"
@@ -250,22 +258,44 @@ refresh_one() {
   echo "${name}: $(wc -l < "${cache}") entries"
 }
 
+# list_policy NAME: NAME parses and is an IP-list policy; P_* hold it.
+list_policy() {
+  local file
+  file="$(policy_file "$1")" && parse_policy "${file}" 2>/dev/null && (( ${#P_FEEDS[@]} > 0 ))
+}
+
 cmd_refresh() {
-  local only="${1:-}" name file rc=0
-  local -a names=()
+  local only="${1:-}" name rc=0
+  local -a names=() fetched=() failed=()
   WORK="$(mktemp -d)"
   if [[ -n "${only}" ]]; then
     names=("${only}")
+    list_policy "${only}" || { echo "${only}: no such IP-list policy, or it is invalid"; return 1; }
   else
     mapfile -t names < <(enabled_policies)
   fi
   for name in "${names[@]}"; do
-    if ! file="$(policy_file "${name}")" || ! parse_policy "${file}" 2>/dev/null; then
-      [[ -z "${only}" ]] || { echo "${name}: no such policy, or it is invalid"; rc=1; }
+    list_policy "${name}" || continue
+    if fetch_list "${name}"; then fetched+=("${name}"); else failed+=("${name}"); fi
+  done
+
+  take_lock
+  mkdir -p "${CACHE_DIR}"
+  for name in "${failed[@]}"; do
+    touch "$(cache_file "${name}")".failed
+    rc=1
+  done
+  for name in "${fetched[@]}"; do
+    # The policy may have changed while the feeds downloaded: publish only
+    # what is still an enabled IP list and still within its bounds.
+    if [[ -z "${only}" && " $(enabled_policies | tr '\n' ' ') " != *" ${name} "* ]] \
+      || ! list_policy "${name}" || ! list_ok "${WORK}/${name}.cidr" > /dev/null; then
       continue
     fi
-    (( ${#P_FEEDS[@]} > 0 )) || continue
-    refresh_one "${name}" || rc=1
+    if ! publish_list "${name}"; then
+      touch "$(cache_file "${name}")".failed
+      rc=1
+    fi
   done
   write_metrics
   # The timer fails open, like the baseline blocklist; an operator who names
@@ -274,12 +304,15 @@ cmd_refresh() {
   return 0
 }
 
-if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+take_lock() {
   mkdir -p "${GVPN_RUN_DIR}"
   exec 9> "${POLICY_LOCK}"
   flock 9
+}
+
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
   case "${1:-}" in
-    apply) cmd_apply ;;
+    apply) take_lock; cmd_apply ;;
     refresh) shift; cmd_refresh "$@" ;;
     *) echo "usage: ${0} apply | refresh [NAME]" >&2; exit 64 ;;
   esac

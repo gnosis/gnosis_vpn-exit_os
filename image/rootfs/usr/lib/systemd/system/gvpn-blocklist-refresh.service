@@ -1,7 +1,9 @@
 [Unit]
 Description=Refresh GnosisVPN IP blocklist from threat feeds
 ConditionPathExists=/var/lib/gvpn-exit/identity/provisioned
-After=network-online.target
+# After the policy load, so a refresh the timer catches up on at boot does
+# not hold the policy lock ahead of it.
+After=network-online.target gvpn-policy.service
 Wants=network-online.target
 
 [Service]
