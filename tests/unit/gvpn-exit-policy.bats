@@ -137,3 +137,29 @@ teardown() {
   run "${CLI}" frobnicate
   [ "${status}" -eq 64 ]
 }
+
+# A running apply must read a custom policy whole, never half-copied.
+@test "add waits for the policy lock" {
+  printf '%s\n' 'format 1' 'block-ports tcp 1' > "${SANDBOX}/mine.policy"
+  mkdir -p "${GVPN_RUN_DIR}"
+  hold_lock "${GVPN_RUN_DIR}/policy.lock"
+  "${CLI}" add "${SANDBOX}/mine.policy" > "${SANDBOX}/add.out" 2>&1 &
+  local cli=$!
+  sleep 0.5
+  [ ! -e "${GVPN_POLICY_DIR}/custom.d/mine.policy" ]
+  release_lock
+  wait "${cli}"
+  [ -f "${GVPN_POLICY_DIR}/custom.d/mine.policy" ]
+}
+
+# A later policy of the same name must not start from the old list.
+@test "remove deletes the cached list of a custom IP-list policy" {
+  echo "GVPN_BLOCKLIST_CACHE_DIR=${SANDBOX}/cache" > "${GVPN_EXIT_OVERRIDES}"
+  mkdir -p "${SANDBOX}/cache"
+  printf '%s\n' 'format 1' 'feed https://lists.example.org/x.txt' > "${GVPN_POLICY_DIR}/custom.d/mine.policy"
+  touch "${SANDBOX}/cache/policy-mine.cidr" "${SANDBOX}/cache/policy-mine.cidr.failed"
+  run "${CLI}" remove mine
+  [ "${status}" -eq 0 ]
+  [ ! -e "${SANDBOX}/cache/policy-mine.cidr" ]
+  [ ! -e "${SANDBOX}/cache/policy-mine.cidr.failed" ]
+}
