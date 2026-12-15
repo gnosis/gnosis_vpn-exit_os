@@ -19,10 +19,12 @@ RemainAfterExit=yes
 # the metrics and greenboot report the policy.
 SuccessExitStatus=1
 ExecStart=/usr/libexec/gvpn-exit/gvpn-policy.sh apply
-# Runs as root on operator-written data. ProtectSystem=full rather than
-# strict: iptables-restore takes its lock in /run.
+# Runs as root on operator-written data. It writes only its metrics and, in
+# /run, the policy lock and the lock iptables-restore takes. Paths must match
+# GVPN_BLOCKLIST_TEXTFILE_DIR in exit.env.
 NoNewPrivileges=yes
-ProtectSystem=full
+ProtectSystem=strict
+ReadWritePaths=/var/lib/node_exporter/textfile /run
 ProtectHome=yes
 PrivateTmp=yes
 

@@ -329,3 +329,12 @@ unit_text() {
 @test "the feed refresh runs after the policy load" {
   unit_text gvpn-blocklist-refresh.service | grep -q '^After=.*gvpn-policy.service'
 }
+
+# The loader runs as root on operator-written data; it writes only its
+# metrics and the lock files in /run.
+@test "the policy load can write only its metrics and /run" {
+  local text
+  text="$(unit_text gvpn-policy.service)"
+  grep -qx 'ProtectSystem=strict' <<< "${text}"
+  grep -qx 'ReadWritePaths=/var/lib/node_exporter/textfile /run' <<< "${text}"
+}
