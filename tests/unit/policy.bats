@@ -162,15 +162,15 @@ render() {
 # --reject-with tcp-reset without -p tcp makes iptables-restore refuse the
 # whole transaction.
 @test "an IP list resets TCP and drops the rest" {
-  run render spamhaus-drop
+  run render firehol-webclient
   [ "${status}" -eq 0 ]
-  [ "${output}" = "-A GVPN_P_spamhaus-drop -p tcp -m set --match-set gvpn-p-spamhaus-drop dst -j REJECT --reject-with tcp-reset
--A GVPN_P_spamhaus-drop -m set --match-set gvpn-p-spamhaus-drop dst -j DROP" ]
+  [ "${output}" = "-A GVPN_P_firehol-webclient -p tcp -m set --match-set gvpn-p-firehol-webclient dst -j REJECT --reject-with tcp-reset
+-A GVPN_P_firehol-webclient -m set --match-set gvpn-p-firehol-webclient dst -j DROP" ]
 }
 
 @test "every tcp-reset in the catalog sits on a tcp rule" {
   local name
-  for name in bittorrent smtp spamhaus-drop reduced-exit; do
+  for name in bittorrent smtp firehol-webclient reduced-exit; do
     run render "${name}"
     while IFS= read -r line; do
       [[ "${line}" != *tcp-reset* || "${line}" == *" -p tcp "* ]] || { echo "${line}"; false; }

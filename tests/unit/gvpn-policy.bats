@@ -101,13 +101,13 @@ cidrs() {
 }
 
 @test "an IP list loads from its cache within the policy's own bounds" {
-  enable spamhaus-drop
+  enable firehol-webclient
   mkdir -p "${SANDBOX}/cache"
-  cidrs 600 > "${SANDBOX}/cache/policy-spamhaus-drop.cidr"
+  cidrs 600 > "${SANDBOX}/cache/policy-firehol-webclient.cidr"
   run "${WORKER}" apply
   echo "${output}"
   [ "${status}" -eq 0 ]
-  grep -q '^ipset swap gvpn-pstage-[0-9]* gvpn-p-spamhaus-drop$' "${MOCK_LOG}"
+  grep -q '^ipset swap gvpn-pstage-[0-9]* gvpn-p-firehol-webclient$' "${MOCK_LOG}"
   grep -qx 'add gvpn-pstage-[0-9]* 203.0.1.0/24' "${SANDBOX}/ipset.in"
 }
 
@@ -128,53 +128,53 @@ cidrs() {
 }
 
 @test "an IP list without data loads with an empty set" {
-  enable spamhaus-drop
+  enable firehol-webclient
   run "${WORKER}" apply
   [ "${status}" -eq 0 ]
-  [[ "${output}" == *"spamhaus-drop: no list data yet"* ]]
-  grep -q '^ipset create gvpn-p-spamhaus-drop hash:net family inet maxelem 16384 -exist$' "${MOCK_LOG}"
+  [[ "${output}" == *"firehol-webclient: no list data yet"* ]]
+  grep -q '^ipset create gvpn-p-firehol-webclient hash:net family inet maxelem 16384 -exist$' "${MOCK_LOG}"
   ! grep -q 'ipset swap' "${MOCK_LOG}"
-  grep -qxF -- '-A GVPN_POLICY -m comment --comment gvpn-policy:spamhaus-drop -j GVPN_P_spamhaus-drop' "${SANDBOX}/policy.chain"
+  grep -qxF -- '-A GVPN_POLICY -m comment --comment gvpn-policy:firehol-webclient -j GVPN_P_firehol-webclient' "${SANDBOX}/policy.chain"
 }
 
 @test "a cache below the policy's minimum keeps the set as it is" {
-  enable spamhaus-drop
+  enable firehol-webclient
   mkdir -p "${SANDBOX}/cache"
-  cidrs 10 > "${SANDBOX}/cache/policy-spamhaus-drop.cidr"
+  cidrs 10 > "${SANDBOX}/cache/policy-firehol-webclient.cidr"
   run "${WORKER}" apply
   [ "${status}" -eq 0 ]
   ! grep -q 'ipset swap' "${MOCK_LOG}"
 }
 
 @test "refresh fetches over https only and publishes the cache" {
-  enable spamhaus-drop
-  mock_cmd curl 'for i in $(seq 1 700); do echo "198.$((i / 256)).$((i % 256)).0/24 ; SBL$i"; done'
+  enable firehol-webclient
+  mock_cmd curl 'echo "# firehol_webclient"; echo "#"; for i in $(seq 1 700); do echo "198.$((i / 256)).$((i % 256)).0/24"; done'
   run "${WORKER}" refresh
   echo "${output}"
   [ "${status}" -eq 0 ]
-  grep -q -- '--proto =https --proto-redir =https .*https://www.spamhaus.org/drop/drop.txt' "${MOCK_LOG}"
-  [ "$(wc -l < "${SANDBOX}/cache/policy-spamhaus-drop.cidr")" -eq 700 ]
-  grep -q '^ipset swap gvpn-pstage-[0-9]* gvpn-p-spamhaus-drop$' "${MOCK_LOG}"
-  grep -qx 'gvpn_policy_fetch_failed{policy="spamhaus-drop"} 0' "${SANDBOX}/textfile/gvpn-policy.prom"
+  grep -q -- '--proto =https --proto-redir =https .*https://raw.githubusercontent.com/firehol/blocklist-ipsets/master/firehol_webclient.netset' "${MOCK_LOG}"
+  [ "$(wc -l < "${SANDBOX}/cache/policy-firehol-webclient.cidr")" -eq 700 ]
+  grep -q '^ipset swap gvpn-pstage-[0-9]* gvpn-p-firehol-webclient$' "${MOCK_LOG}"
+  grep -qx 'gvpn_policy_fetch_failed{policy="firehol-webclient"} 0' "${SANDBOX}/textfile/gvpn-policy.prom"
 }
 
 @test "a failed fetch keeps the cache and reports the failure" {
-  enable spamhaus-drop
+  enable firehol-webclient
   mkdir -p "${SANDBOX}/cache"
-  cidrs 600 > "${SANDBOX}/cache/policy-spamhaus-drop.cidr"
+  cidrs 600 > "${SANDBOX}/cache/policy-firehol-webclient.cidr"
   mock_cmd curl 'exit 22'
   run "${WORKER}" refresh
   # The timer run fails open, like the baseline blocklist.
   [ "${status}" -eq 0 ]
-  [ "$(wc -l < "${SANDBOX}/cache/policy-spamhaus-drop.cidr")" -eq 600 ]
-  grep -qx 'gvpn_policy_fetch_failed{policy="spamhaus-drop"} 1' "${SANDBOX}/textfile/gvpn-policy.prom"
+  [ "$(wc -l < "${SANDBOX}/cache/policy-firehol-webclient.cidr")" -eq 600 ]
+  grep -qx 'gvpn_policy_fetch_failed{policy="firehol-webclient"} 1' "${SANDBOX}/textfile/gvpn-policy.prom"
   # A named refresh is the operator asking: it says that it failed.
-  run "${WORKER}" refresh spamhaus-drop
+  run "${WORKER}" refresh firehol-webclient
   [ "${status}" -eq 1 ]
 }
 
 @test "refresh never touches the chains" {
-  enable spamhaus-drop smtp
+  enable firehol-webclient smtp
   mock_cmd curl 'exit 22'
   run "${WORKER}" refresh
   ! grep -q iptables-restore "${MOCK_LOG}"
@@ -204,7 +204,7 @@ cidrs() {
 # A slow feed must not hold the lock that every policy change and the boot
 # load wait for: the download runs unlocked, only the swap takes the lock.
 @test "refresh downloads without the policy lock and swaps under it" {
-  enable spamhaus-drop
+  enable firehol-webclient
   mock_cmd curl 'for i in $(seq 1 700); do echo "198.$((i / 256)).$((i % 256)).0/24"; done'
   mkdir -p "${GVPN_RUN_DIR}"
   hold_lock "${GVPN_RUN_DIR}/policy.lock"
@@ -216,7 +216,7 @@ cidrs() {
   ! grep -q 'ipset swap' "${MOCK_LOG}"
   release_lock
   wait "${worker}"
-  grep -q '^ipset swap gvpn-pstage-[0-9]* gvpn-p-spamhaus-drop$' "${MOCK_LOG}"
+  grep -q '^ipset swap gvpn-pstage-[0-9]* gvpn-p-firehol-webclient$' "${MOCK_LOG}"
 }
 
 # A policy the firewall refuses in the one-by-one fallback keeps no jump, so

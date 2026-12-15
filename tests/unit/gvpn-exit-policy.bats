@@ -31,7 +31,7 @@ teardown() {
   [ "${status}" -eq 0 ]
   [[ "${output}" == *"smtp"*"on"* ]]
   [[ "${output}" == *"bittorrent"*"off"* ]]
-  [[ "${output}" == *"reduced-exit"* && "${output}" == *"spamhaus-drop"* ]]
+  [[ "${output}" == *"reduced-exit"* && "${output}" == *"firehol-webclient"* ]]
 }
 
 @test "enable writes the choice and applies it" {
@@ -44,17 +44,17 @@ teardown() {
 }
 
 @test "enable fetches an IP list once before applying it" {
-  run "${CLI}" enable spamhaus-drop
+  run "${CLI}" enable firehol-webclient
   [ "${status}" -eq 0 ]
-  [ "$(cat "${MOCK_LOG}")" = $'gvpn-policy refresh spamhaus-drop\ngvpn-policy apply' ]
+  [ "$(cat "${MOCK_LOG}")" = $'gvpn-policy refresh firehol-webclient\ngvpn-policy apply' ]
 }
 
 @test "enabling a deprecated name fetches the list of its replacement" {
-  printf '%s\n' 'format 1' 'deprecated spamhaus-drop' > "${GVPN_POLICY_DIR}/custom.d/old-drop.policy"
+  printf '%s\n' 'format 1' 'deprecated firehol-webclient' > "${GVPN_POLICY_DIR}/custom.d/old-drop.policy"
   run "${CLI}" enable old-drop
   echo "${output}"
   [ "${status}" -eq 0 ]
-  grep -qx 'gvpn-policy refresh spamhaus-drop' "${MOCK_LOG}"
+  grep -qx 'gvpn-policy refresh firehol-webclient' "${MOCK_LOG}"
 }
 
 @test "enable then disable leaves one line per policy" {
