@@ -338,6 +338,7 @@ common_checks() {
   check "firewall loaded" unit_active gvpn-exit-firewall.service
   check "FORWARD isolation" device_check 'iptables -S FORWARD | forward_isolation_ok'
   check "FORWARD sends clients through the block policies" vm sudo iptables -C FORWARD -i wggvpn -j GVPN_POLICY
+  check "the default-on block policy loads" policies_loaded tor-default-exit
   # The verification-ping allowance ahead of the client drop is recognized from
   # WIREGUARD_CIDR and WIREGUARD_ADDRESS, as gvpn-exit-status and greenboot do.
   check "INPUT isolation" device_check 'load_exit_env; iptables -S INPUT | input_isolation_ok'
@@ -565,7 +566,7 @@ cmd_update() {
   wait_for_reboot "${boot}"
 
   check "booted the update" [ "$(bootc_field '.status.booted.image.imageDigest')" = "${channel_digest}" ]
-  check "the enabled block policies load after the update" policies_loaded smtp bittorrent
+  check "the enabled block policies load after the update" policies_loaded tor-default-exit smtp bittorrent
   check "update preserves the announcement address" [ "$(vm sudo cat /var/lib/gvpn-exit/state/hoprd-host.env)" = "${address}" ]
   check "the previous deployment is the rollback" [ "$(bootc_field '.status.rollback.image.imageDigest')" = "${before}" ]
   check "the update owns the hoprd data" [ "$(vm sudo cat /var/lib/gvpn-exit/state/data-owner)" = "${channel_digest}" ]
