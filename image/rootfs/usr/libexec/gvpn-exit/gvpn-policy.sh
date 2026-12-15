@@ -43,6 +43,15 @@ cache_file() {
   echo "${CACHE_DIR}/policy-$1.cidr"
 }
 
+# ensure_set NAME TYPE...: create the set NAME unless it exists. The kernel
+# refuses `create -exist` for a set that exists with other parameters, such as
+# a maxelem the policy changed; the swap brings the new parameters in.
+ensure_set() {
+  local name="$1"
+  shift
+  ipset list -n "${name}" > /dev/null 2>&1 || ipset create "${name}" "$@" -exist
+}
+
 # swap_set LIVE TYPE ENTRIES_FILE: build a staging set of TYPE ("hash:net
 # family inet maxelem N" or "bitmap:port range 0-65535") from the entries and
 # swap it into LIVE atomically.
@@ -51,17 +60,13 @@ swap_set() {
   local -a type_args
   read -r -a type_args <<< "${type}"
   ipset destroy "${STAGING}" 2>/dev/null || true
-  restore="$(mktemp)" || return 1
+  restore="${WORK}/ipset.restore"
   {
     echo "create ${STAGING} ${type}"
     sed "s|^|add ${STAGING} |" "${entries}"
   } > "${restore}"
-  if ! ipset restore -exist < "${restore}"; then
-    rm -f "${restore}"
-    return 1
-  fi
-  rm -f "${restore}"
-  ipset create "${live}" "${type_args[@]}" -exist || return 1
+  ipset restore -exist < "${restore}" || return 1
+  ensure_set "${live}" "${type_args[@]}" || return 1
   ipset swap "${STAGING}" "${live}" || return 1
   ipset destroy "${STAGING}" 2>/dev/null || true
 }
@@ -102,7 +107,7 @@ load_list_from_cache() {
   set="$(policy_set "${name}")"
   cache="$(cache_file "${name}")"
   read -r -a type_args <<< "$(list_set_type)"
-  ipset create "${set}" "${type_args[@]}" -exist || return 1
+  ensure_set "${set}" "${type_args[@]}" || return 1
   if [[ ! -s "${cache}" ]]; then
     echo "${name}: no list data yet; the set stays empty until a refresh"
     return 0

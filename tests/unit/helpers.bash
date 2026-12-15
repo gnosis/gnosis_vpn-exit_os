@@ -36,7 +36,9 @@ setup_sandbox() {
 # match module refuses the whole transaction. `iptables -S GVPN_POLICY` prints
 # the jumps the loads left behind, `iptables -S` the chains in
 # ${SANDBOX}/chains. ipset keeps what it restores in ${SANDBOX}/ipset.in and
-# lists the sets in ${SANDBOX}/sets.
+# lists the sets in ${SANDBOX}/sets plus the ones it created. Like the kernel,
+# it keeps each set's type in ${SANDBOX}/sets.d/NAME and refuses
+# `create -exist` for an existing set with other parameters.
 mock_firewall() {
   mock_cmd iptables-restore '
 f="${SANDBOX}/restore.$(find "${SANDBOX}" -maxdepth 1 -name "restore.*" | wc -l)"
@@ -49,10 +51,26 @@ case "$1 ${2:-}" in
   "-S GVPN_POLICY") cat "${SANDBOX}/policy.chain" 2>/dev/null || true ;;
   "-S ") cat "${SANDBOX}/chains" 2>/dev/null || true ;;
 esac'
+  mkdir -p "${SANDBOX}/sets.d"
   mock_cmd ipset '
+d="${SANDBOX}/sets.d"
 case "$1" in
-  restore) cat >> "${SANDBOX}/ipset.in" ;;
-  list) if [[ "${2:-}" == -n ]]; then cat "${SANDBOX}/sets" 2>/dev/null || true; else echo "Number of entries: 0"; fi ;;
+  restore)
+    tee -a "${SANDBOX}/ipset.in" | head -n 1 | { read -r _ name type; echo "${type}" > "${d}/${name}"; } ;;
+  create)
+    name="$2"; shift 2; type="${*% -exist}"
+    if [[ -e "${d}/${name}" ]]; then [[ "$(< "${d}/${name}")" == "${type}" ]] || exit 1; else echo "${type}" > "${d}/${name}"; fi ;;
+  swap)
+    mv "${d}/$2" "${d}/.swap"; mv "${d}/$3" "${d}/$2"; mv "${d}/.swap" "${d}/$3" ;;
+  destroy) rm -f "${d}/$2" ;;
+  list)
+    if [[ "${2:-}" == -n && -n "${3:-}" ]]; then
+      [[ -e "${d}/$3" ]] || grep -qx -- "$3" "${SANDBOX}/sets" 2>/dev/null
+    elif [[ "${2:-}" == -n ]]; then
+      { cat "${SANDBOX}/sets" 2>/dev/null; ls "${d}"; } | sort -u
+    else
+      echo "Number of entries: 0"
+    fi ;;
 esac'
 }
 

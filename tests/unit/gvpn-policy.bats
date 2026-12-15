@@ -104,6 +104,22 @@ cidrs() {
   grep -qx 'add gvpn-pstage-[0-9]* 203.0.1.0/24' "${SANDBOX}/ipset.in"
 }
 
+# The kernel refuses `ipset create -exist` for a set that exists with another
+# maxelem, so a policy whose max-entries changed must reach its live set
+# through the swap alone.
+@test "an IP list whose max-entries changed swaps into its existing set" {
+  printf '%s\n' 'format 1' 'feed https://lists.example.org/x.txt' 'max-entries 20000' > "${GVPN_POLICY_DIR}/custom.d/biglist.policy"
+  enable biglist
+  echo 'hash:net family inet maxelem 16384' > "${SANDBOX}/sets.d/gvpn-p-biglist"
+  mkdir -p "${SANDBOX}/cache"
+  cidrs 600 > "${SANDBOX}/cache/policy-biglist.cidr"
+  run "${WORKER}" apply
+  echo "${output}"
+  [ "${status}" -eq 0 ]
+  [ "$(cat "${SANDBOX}/sets.d/gvpn-p-biglist")" = 'hash:net family inet maxelem 20000' ]
+  grep -qxF -- '-A GVPN_POLICY -m comment --comment gvpn-policy:biglist -j GVPN_P_biglist' "${SANDBOX}/policy.chain"
+}
+
 @test "an IP list without data loads with an empty set" {
   enable spamhaus-drop
   run "${WORKER}" apply
