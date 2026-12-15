@@ -148,7 +148,7 @@ share `/var`, so booting another image does not roll application data back (see
 | `/var/lib/gvpn-exit/policies/` (root 0700)   | Operator block policy choices (`policies.conf`) and custom policies (`custom.d/`); shared by every deployment                                                                                                                              |
 | `/var/lib/gvpn-blocklist/policy-<name>.cidr` | Last good list of each IP-list block policy                                                                                                                                                                                                |
 | `/var/lib/gvpn-blocklist/blocklist.cidr`     | Feed cache, seeded from the snapshot taken at image build                                                                                                                                                                                  |
-| `/var/lib/node_exporter/textfile/`           | Blocklist and hoprd restart metrics                                                                                                                                                                                                        |
+| `/var/lib/node_exporter/textfile/`           | Blocklist, block policy and hoprd restart metrics                                                                                                                                                                                          |
 | `/var/lib/netdata`, `/var/cache/netdata`     | Monitoring data                                                                                                                                                                                                                            |
 
 Data ownership and rejections identify deployments by image digest (`sha256:...`
@@ -707,7 +707,8 @@ to that window's deadline.
 ## Observability and operator access
 
 - node_exporter on `127.0.0.1:9100` with the systemd and textfile collectors:
-  `gvpn_blocklist_*`, `hoprd_service_restarts_systemd` (gauge; systemd counts
+  `gvpn_blocklist_*`, `gvpn_policy_loaded` and `gvpn_policy_fetch_failed` (per
+  enabled block policy), `hoprd_service_restarts_systemd` (gauge; systemd counts
   only `Restart=` restarts and zeroes it on any other start) and
   `hoprd_watchdog_restarts_total` (counter).
 - netdata on `127.0.0.1:19999`, registry and cloud disabled, anonymous

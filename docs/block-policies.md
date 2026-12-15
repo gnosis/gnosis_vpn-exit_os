@@ -40,10 +40,13 @@ sudo gvpn-exit-policy enable bittorrent
 sudo gvpn-exit-policy disable bittorrent
 ```
 
-The change applies at once, also to connections that are already open, except
-for `bittorrent`, which only checks the start of a connection. When you enable
-an IP list, the device fetches it first. If the fetch fails, the policy loads
-with an empty list and the refresh timer tries again at 03:00 and 15:00.
+The change applies at once. The device checks only what clients send. An IP list
+or a port policy also stops connections that are already open, at the next
+packet the client sends. `bittorrent` checks only the first 8 packets of a TCP
+connection, so it stops new TCP connections only. Its UDP rules check every
+packet. When you enable an IP list, the device fetches it first. If the fetch
+fails, the policy loads with an empty list and the refresh timer tries again at
+03:00 and 15:00.
 
 ## Add your own policy
 
