@@ -1,8 +1,0 @@
-# About 1800 entries, 0.4% of IPv4 (December 2026).
-format 1
-description Spamhaus DROP: netblocks hijacked or run by criminals
-default off
-feed https://www.spamhaus.org/drop/drop.txt
-min-entries 100
-max-entries 16384
-max-coverage-pct 1
