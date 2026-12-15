@@ -9,6 +9,9 @@ setup() {
   setup_sandbox
   WORKER="${LIBEXEC}/gvpn-policy.sh"
   mkdir -p "${GVPN_POLICY_DIR}/custom.d"
+  # Tests add their own choices after this line, so only what they enable
+  # loads; one test covers a device without choices.
+  echo 'disable tor-default-exit' > "${GVPN_POLICY_DIR}/policies.conf"
   printf 'GVPN_BLOCKLIST_CACHE_DIR=%s\nGVPN_BLOCKLIST_TEXTFILE_DIR=%s\n' \
     "${SANDBOX}/cache" "${SANDBOX}/textfile" > "${GVPN_EXIT_OVERRIDES}"
   mock_firewall
@@ -27,6 +30,15 @@ enable() {
 cidrs() {
   local i
   for i in $(seq 1 "$1"); do echo "203.$((i / 256)).$((i % 256)).0/24"; done
+}
+
+@test "a device without operator choices loads tor-default-exit" {
+  rm "${GVPN_POLICY_DIR}/policies.conf"
+  run "${WORKER}" apply
+  echo "${output}"
+  [ "${status}" -eq 0 ]
+  [ "$(grep '^-A GVPN_POLICY ' <<< "$(last_restore)")" = '-A GVPN_POLICY -m comment --comment gvpn-policy:tor-default-exit -j GVPN_P_tor-default-exit' ]
+  grep -qx 'add gvpn-pstage-[0-9]* 6881-6999' "${SANDBOX}/ipset.in"
 }
 
 @test "with nothing enabled, apply leaves an empty GVPN_POLICY" {

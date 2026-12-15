@@ -425,7 +425,7 @@ echo "qdisc htb 1: root refcnt 2 r2q 10"'
   provision_sandbox
   mkdir -p "${GVPN_POLICY_DIR}"
   printf '%s\n' 'enable smtp' 'enable bittorrent' > "${GVPN_POLICY_DIR}/policies.conf"
-  mock_cmd iptables 'printf "%s\n" "-A GVPN_POLICY -m comment --comment gvpn-policy:smtp -j GVPN_P_smtp"'
+  mock_cmd iptables 'printf "%s\n" "-A GVPN_POLICY -m comment --comment gvpn-policy:tor-default-exit -j GVPN_P_tor-default-exit" "-A GVPN_POLICY -m comment --comment gvpn-policy:smtp -j GVPN_P_smtp"'
   # Wanted, never required: policy files are shared by every deployment, so a
   # rollback target would fail on the same file.
   [ ! -e "${GREENBOOT}/check/required.d/55-gvpn-policies.sh" ]

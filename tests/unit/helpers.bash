@@ -25,7 +25,8 @@ setup_sandbox() {
   export GVPN_IDENTITY_DIR="${SANDBOX}/identity"
   export GVPN_CREDS_DIR="${SANDBOX}/creds"
   export GVPN_RUN_DIR="${SANDBOX}/run"
-  # The shipped catalog, every policy off by default, and no operator choices.
+  # The shipped catalog, only tor-default-exit on by default, and no operator
+  # choices.
   export GVPN_POLICY_CATALOG="${SHARE}/policies.d"
   export GVPN_POLICY_DIR="${SANDBOX}/policies"
 }

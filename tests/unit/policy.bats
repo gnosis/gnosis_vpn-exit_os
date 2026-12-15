@@ -11,6 +11,9 @@ setup() {
   POLICY_LIB="${LIBEXEC}/policy.sh"
   CUSTOM="${GVPN_POLICY_DIR}/custom.d"
   mkdir -p "${CUSTOM}"
+  # Tests add their own choices after this line, so only what they enable is
+  # on; the catalog test covers the default-on policy.
+  echo 'disable tor-default-exit' > "${GVPN_POLICY_DIR}/policies.conf"
 }
 
 teardown() {
@@ -39,15 +42,30 @@ render() {
   bash -c 'source "$1"; parse_policy "$(policy_file "$2")" && render_policy_rules "$2"' _ "${POLICY_LIB}" "$1"
 }
 
-@test "every catalog policy parses and is off by default" {
-  local file count=0
+@test "every catalog policy parses and only tor-default-exit is on by default" {
+  local file count=0 expected
   for file in "${GVPN_POLICY_CATALOG}"/*.policy; do
     run bash -c 'source "$1"; parse_policy "$2" && echo "${P_DEFAULT}"' _ "${POLICY_LIB}" "${file}"
     [ "${status}" -eq 0 ] || { echo "${file}: ${output}"; false; }
-    [ "${output}" = off ] || { echo "${file} is on by default"; false; }
+    expected=off
+    [ "$(basename "${file}")" != tor-default-exit.policy ] || expected=on
+    [ "${output}" = "${expected}" ] || { echo "${file} is ${output} by default"; false; }
     count=$((count + 1))
   done
-  [ "${count}" -eq 4 ]
+  [ "${count}" -eq 6 ]
+}
+
+# Tor's default ExitPolicy rejects these ports; Tor carries TCP only.
+@test "tor-default-exit blocks the ports of the Tor default exit policy over TCP only" {
+  run bash -c 'source "$1"; parse_policy "$(policy_file tor-default-exit)" && echo "${P_BLOCK_TCP}|${P_BLOCK_UDP}|${P_ALLOW_TCP}${P_ALLOW_UDP}"' _ "${POLICY_LIB}"
+  [ "${status}" -eq 0 ]
+  [ "${output}" = '25,119,135:139,445,563,1214,4661:4666,6346:6429,6699,6881:6999||' ]
+}
+
+@test "windows-shares blocks RPC and SMB over TCP and NetBIOS over UDP" {
+  run bash -c 'source "$1"; parse_policy "$(policy_file windows-shares)" && echo "${P_BLOCK_TCP}|${P_BLOCK_UDP}"' _ "${POLICY_LIB}"
+  [ "${status}" -eq 0 ]
+  [ "${output}" = '135,139,445|137,138' ]
 }
 
 @test "a policy needs a format line and at least one rule" {
@@ -169,9 +187,10 @@ render() {
 }
 
 @test "every tcp-reset in the catalog sits on a tcp rule" {
-  local name
-  for name in bittorrent smtp firehol-webclient reduced-exit; do
-    run render "${name}"
+  local file
+  for file in "${GVPN_POLICY_CATALOG}"/*.policy; do
+    run render "$(basename "${file}" .policy)"
+    [ "${status}" -eq 0 ] || { echo "${file}: ${output}"; false; }
     while IFS= read -r line; do
       [[ "${line}" != *tcp-reset* || "${line}" == *" -p tcp "* ]] || { echo "${line}"; false; }
     done <<< "${output}"
@@ -197,7 +216,7 @@ render() {
   run lib enabled_policies
   [ "${output}" = always ]
 
-  printf '%s\n' 'enable smtp' 'disable always' '# a comment' '' 'enable bittorrent' 'disable bittorrent' > "${GVPN_POLICY_DIR}/policies.conf"
+  printf '%s\n' 'enable smtp' 'disable always' '# a comment' '' 'enable bittorrent' 'disable bittorrent' >> "${GVPN_POLICY_DIR}/policies.conf"
   run lib enabled_policies
   [ "${output}" = smtp ]
 }
@@ -213,7 +232,7 @@ render() {
 
 @test "an enabled deprecated policy resolves to its replacement" {
   custom oldname 'format 1' 'deprecated smtp'
-  echo 'enable oldname' > "${GVPN_POLICY_DIR}/policies.conf"
+  echo 'enable oldname' >> "${GVPN_POLICY_DIR}/policies.conf"
   run lib enabled_policies
   [ "${output}" = smtp ]
 }
@@ -222,13 +241,13 @@ render() {
 # replacement must undo an earlier enable of the old name.
 @test "disabling the replacement turns off a deprecated name enabled earlier" {
   custom oldname 'format 1' 'deprecated smtp'
-  printf '%s\n' 'enable oldname' 'disable smtp' > "${GVPN_POLICY_DIR}/policies.conf"
+  printf '%s\n' 'enable oldname' 'disable smtp' >> "${GVPN_POLICY_DIR}/policies.conf"
   run lib enabled_policies
   [ -z "${output}" ]
 }
 
 @test "an enabled name without a policy file is still reported as enabled" {
-  echo 'enable gone' > "${GVPN_POLICY_DIR}/policies.conf"
+  echo 'enable gone' >> "${GVPN_POLICY_DIR}/policies.conf"
   run lib enabled_policies
   [ "${output}" = gone ]
   run lib policy_file gone
