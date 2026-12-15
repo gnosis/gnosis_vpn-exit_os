@@ -100,8 +100,16 @@ apply() {
   return "${rc}"
 }
 
+# The choices are root's (0700); without access every policy would look off.
+need_access() {
+  if [[ -e "${GVPN_POLICY_DIR}" && ( ! -r "${GVPN_POLICY_DIR}" || ! -x "${GVPN_POLICY_DIR}" ) ]]; then
+    die "cannot read ${GVPN_POLICY_DIR}; run it with sudo"
+  fi
+}
+
 cmd_list() {
-  local name file enabled loaded state load description
+  local name file enabled loaded state load description source
+  need_access
   enabled=" $(enabled_policies | tr '\n' ' ') "
   loaded=" $(iptables -S GVPN_POLICY 2>/dev/null | loaded_policies | tr '\n' ' ' || true) "
   printf '%-20s %-4s %-10s %-9s %s\n' POLICY ON LOADED SOURCE DESCRIPTION
@@ -112,16 +120,20 @@ cmd_list() {
     [[ "${loaded}" == *" ${name} "* ]] && load=yes
     [[ "${state}" == on && "${load}" == - ]] && load=NO
     description="(invalid)"
+    source="$(policy_source "${name}")" || { source=missing; description="(no policy file in this image)"; }
     if file="$(policy_file "${name}")" && parse_policy "${file}" 2>/dev/null; then
       description="${P_DESCRIPTION}"
       [[ -z "${P_DEPRECATED}" ]] || description="deprecated, use ${P_DEPRECATED}"
     fi
-    printf '%-20s %-4s %-10s %-9s %s\n' "${name}" "${state}" "${load}" "$(policy_source "${name}")" "${description}"
-  done < <(known_policies)
+    printf '%-20s %-4s %-10s %-9s %s\n' "${name}" "${state}" "${load}" "${source}" "${description}"
+  # An enabled policy without a file, such as one from a newer catalog after a
+  # rollback, is listed too.
+  done < <({ known_policies; enabled_policies; } | sort -u)
 }
 
 cmd_show() {
   local name="$1" file
+  need_access
   valid_policy "${name}"
   file="$(policy_file "${name}")"
   echo "policy    ${name} ($(policy_source "${name}"), ${file})"

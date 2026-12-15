@@ -163,3 +163,23 @@ teardown() {
   [ ! -e "${SANDBOX}/cache/policy-mine.cidr" ]
   [ ! -e "${SANDBOX}/cache/policy-mine.cidr.failed" ]
 }
+
+# After a rollback to an image whose catalog lacks a policy, the choice stays
+# and status reports it; list must show it too.
+@test "list shows an enabled policy that has no file" {
+  echo 'enable newer-policy' > "${CONF}"
+  run "${CLI}" list
+  [ "${status}" -eq 0 ]
+  grep -E '^newer-policy +on +NO +missing ' <<< "${output}"
+}
+
+# Without root the choices cannot be read, and every policy would look off.
+@test "list without access to the choices says to use sudo" {
+  [[ "$(id -u)" != 0 ]] || skip "root reads the directory anyway"
+  echo 'enable smtp' > "${CONF}"
+  chmod 000 "${GVPN_POLICY_DIR}"
+  run "${CLI}" list
+  chmod 700 "${GVPN_POLICY_DIR}"
+  [ "${status}" -ne 0 ]
+  [[ "${output}" == *"sudo"* ]]
+}

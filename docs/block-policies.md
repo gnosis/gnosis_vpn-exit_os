@@ -28,8 +28,10 @@ sudo gvpn-exit-policy show bittorrent
 ```
 
 `list` shows each policy, whether it is on, and whether the firewall holds it.
-`LOADED NO` means that the policy is on but not enforced. The section about
-problems below tells what to do.
+`LOADED NO` means that the policy is on but not enforced. `SOURCE missing` means
+that the policy is on, but this image has no file for it, for example after a
+rollback to an image with an older catalog. The section about problems below
+tells what to do.
 
 ## Turn a policy on or off
 
