@@ -64,6 +64,27 @@ default off
 block-ports tcp 6660:6669,6697
 ```
 
+This example blocks the networks on an IP list that you choose:
+
+```text
+format 1
+description Networks on our own abuse list
+default off
+feed https://lists.example.org/abuse.netset
+min-entries 50
+max-entries 20000
+max-coverage-pct 1
+```
+
+The feed is a text file with one IPv4 address or CIDR per line. Text after `;`
+or `#` is a comment. The device ignores IPv6 entries and prefixes shorter than
+`/8`. Choose the bounds from the list as it is today. A fetched list with fewer
+than `min-entries` or more than `max-entries` entries, or one that covers more
+than `max-coverage-pct` percent of IPv4, does not replace the last good list.
+Without these lines the bounds are 1 to 65536 entries and 25% of IPv4. When you
+enable the policy, the device fetches the list once. After that, the refresh
+timer fetches it at 03:00 and 15:00.
+
 The directives:
 
 | Directive                         | Meaning                                                                  |

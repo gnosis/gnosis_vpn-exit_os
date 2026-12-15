@@ -228,7 +228,9 @@ Expect exit status 0 and:
 - `state: provisioned at ...` and the provisioning record
 - Blokli `configured` and `used` showing the same URL, `reachable: ok`
 - every unit `ok`; FORWARD and INPUT isolation, client tunnel ping and IPv6
-  policies `ok`; blocklist with >= 1000 entries
+  policies `ok`; blocklist with >= 1000 entries; `block policies: none enabled`
+  until you turn on extra blocking, such as BitTorrent or SMTP
+  ([block policies](block-policies.md)), then one `ok (loaded)` line per policy
 - hoprd health `ok` once funded; an unfunded node keeps its API closed (WARN)
 - `wggvpn: ok (listening on 51820)`, shaping `ok` on `wggvpn` and `ifb-gvpn`
 - capacity `ok` with the measured uplink, the contract floor, the peer slots and
