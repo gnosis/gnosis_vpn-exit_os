@@ -1,0 +1,7 @@
+# Windows RPC, NetBIOS and SMB: worm spread and share scans. tor-default-exit
+# covers the TCP ports already; this adds NetBIOS over UDP.
+format 1
+description Windows RPC, NetBIOS and SMB file sharing (TCP 135, 139, 445; UDP 137, 138)
+default off
+block-ports tcp 135,139,445
+block-ports udp 137,138
