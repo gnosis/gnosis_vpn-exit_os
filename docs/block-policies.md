@@ -10,15 +10,25 @@ support bastion on a managed device). Every command runs with `sudo`.
 
 ## The policies
 
-| Policy          | What it blocks                                                    | Side effects                                     |
-| --------------- | ----------------------------------------------------------------- | ------------------------------------------------ |
-| `bittorrent`    | Unencrypted BitTorrent: peer handshakes, DHT and tracker requests | Encrypted peers and HTTPS trackers still pass    |
-| `smtp`          | Outbound mail to TCP port 25                                      | None for clients that send mail through port 587 |
-| `spamhaus-drop` | Netblocks on the Spamhaus DROP list                               | The list is fetched twice a day                  |
-| `reduced-exit`  | Every port outside the Tor reduced exit policy                    | Games, VoIP and services on uncommon ports break |
+| Policy              | What it blocks                                                                                              | Side effects                                         |
+| ------------------- | ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| `bittorrent`        | Unencrypted BitTorrent: peer handshakes, DHT and tracker requests                                           | Encrypted peers and HTTPS trackers still pass        |
+| `smtp`              | Outbound mail to TCP port 25                                                                                | None for clients that send mail through port 587     |
+| `tor-default-exit`  | TCP ports of mail, Usenet, Windows shares and old file sharing, as the Tor default exit policy rejects them | Usenet and mail through port 25 break. On by default |
+| `windows-shares`    | Windows RPC, NetBIOS and SMB: TCP 135, 139, 445 and UDP 137, 138                                            | Clients cannot reach file shares across the internet |
+| `firehol-webclient` | Malware, botnet control and ransomware hosts from the FireHOL webclient list                                | The list is fetched twice a day                      |
+| `reduced-exit`      | Every port outside the Tor reduced exit policy                                                              | Games, VoIP and services on uncommon ports break     |
+
+`tor-default-exit` is on when you install or update the device. Every other
+policy is off until you enable it. If your clients need Usenet or mail through
+port 25, disable `tor-default-exit`. The device keeps that choice across
+updates.
 
 To stop BitTorrent as far as an exit can, enable both `bittorrent` and
 `reduced-exit`. `bittorrent` alone cannot see encrypted peers.
+
+The Spamhaus DROP list is not a policy. The FireHOL baseline blocklist already
+contains all of it.
 
 ## Show the policies
 

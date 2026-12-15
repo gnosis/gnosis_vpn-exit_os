@@ -288,8 +288,9 @@ the VPN server on every provisioned boot and caches the sample in
 ## Block policies
 
 - Operator turns extra blocking on by name with `gvpn-exit-policy enable`.
-  Catalog: `bittorrent`, `smtp`, `spamhaus-drop`, `reduced-exit`, all **off** by
-  default; custom policies in the same line format.
+  Catalog: `tor-default-exit` **on** by default; `bittorrent`, `smtp`,
+  `windows-shares`, `firehol-webclient`, `reduced-exit` **off**; custom policies
+  in the same line format.
 - Choices live in `/var/lib/gvpn-exit/policies/`: shared by every deployment, so
   they **survive updates and rollbacks** (`/etc` would not survive a rollback).
 - FORWARD jumps to `GVPN_POLICY` after isolation, before the uplink ACCEPT; one

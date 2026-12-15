@@ -109,7 +109,7 @@ environment for tests.
 | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `/usr/share/gvpn-exit/exit.env`                     | Network, peer pool, shaping, capacity policy and blocklist defaults                                                                                                                                |
 | `/etc/gvpn-exit/exit.env`                           | Device overrides. `load_exit_env` evaluates it once in a subshell that holds the defaults and takes over what it sets, so it can build on a default and a file that fails costs only the overrides |
-| `/usr/share/gvpn-exit/policies.d/`                  | Catalog of [block policies](#block-policies), all off by default                                                                                                                                   |
+| `/usr/share/gvpn-exit/policies.d/`                  | Catalog of [block policies](#block-policies), only `tor-default-exit` on by default                                                                                                                |
 | `/usr/share/gvpn-exit/{iptables,ip6tables}.rules`   | Static firewall                                                                                                                                                                                    |
 | `/usr/share/gvpn-exit/hoprd.cfg.yaml`, `hoprd.env`  | hoprd v5 defaults (PIX, Curvy artifacts, v5 data path); the Blokli URL in the file is a placeholder for schema validation; hoprd-run.sh refuses to start without a provisioned URL                 |
 | `/run/hoprd/hoprd.cfg.yaml` (0644)                  | Per-start copy of the template with every `blokli_url` (top level and the PIX pool's own) set to the provisioned endpoint                                                                          |
@@ -459,14 +459,16 @@ can do; a deployment that needs fixed content mirrors the feed and points
 Operators turn on extra blocking by name with `gvpn-exit-policy enable NAME`
 ([runbook](block-policies.md)). The FireHOL baseline above is always on and is
 not a policy. The image ships a catalog in `/usr/share/gvpn-exit/policies.d/`,
-every policy off by default:
+every policy off by default except `tor-default-exit`:
 
-| Policy          | What it blocks                                                                    | How                                                    |
-| --------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| `bittorrent`    | Plaintext BitTorrent handshakes (TCP and uTP), DHT, UDP and HTTP tracker requests | Payload signatures at the start of a flow; best effort |
-| `smtp`          | Outbound mail to TCP 25                                                           | Port set                                               |
-| `spamhaus-drop` | Spamhaus DROP netblocks                                                           | IP list, refreshed with the baseline feed              |
-| `reduced-exit`  | Every port outside the Tor reduced exit policy                                    | Port allowlist                                         |
+| Policy              | What it blocks                                                                                     | How                                                    |
+| ------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| `bittorrent`        | Plaintext BitTorrent handshakes (TCP and uTP), DHT, UDP and HTTP tracker requests                  | Payload signatures at the start of a flow; best effort |
+| `smtp`              | Outbound mail to TCP 25                                                                            | Port set                                               |
+| `tor-default-exit`  | TCP ports that the Tor default exit policy rejects: mail, Usenet, Windows shares, old file sharing | Port set, on by default                                |
+| `windows-shares`    | Windows RPC, NetBIOS and SMB over TCP and UDP                                                      | Port sets                                              |
+| `firehol-webclient` | FireHOL webclient list: malware, botnet control and ransomware hosts                               | IP list, refreshed with the baseline feed              |
+| `reduced-exit`      | Every port outside the Tor reduced exit policy                                                     | Port allowlist                                         |
 
 The `bittorrent` policy does not see peers that use stream encryption, or
 trackers over HTTPS. Only `reduced-exit` stops those, and it also stops games,
