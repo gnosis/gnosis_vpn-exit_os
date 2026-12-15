@@ -79,11 +79,15 @@ teardown() {
 
 @test "a policy the firewall refuses is reported and the command fails" {
   export APPLY_FAILS=1
+  mock_cmd logger 'cat >> "${SANDBOX}/logged"'
   run "${CLI}" enable bittorrent
   [ "${status}" -eq 1 ]
   [[ "${output}" == *"bittorrent: the firewall refused its rules"* ]]
   # The choice stays: the next boot, or a fixed image, loads it.
   [ "$(cat "${CONF}")" = 'enable bittorrent' ]
+  # In the journal next to the boot load, where status points the operator.
+  grep -qx 'logger -t gvpn-policy.sh' "${MOCK_LOG}"
+  grep -q 'bittorrent: the firewall refused its rules' "${SANDBOX}/logged"
 }
 
 @test "add checks a custom policy, installs it under its file name and does not enable it" {

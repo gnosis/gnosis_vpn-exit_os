@@ -551,5 +551,5 @@ esac'
   run "${CLI}"
   [ "${status}" -eq 1 ]
   [[ "${output}" == *"policy smtp:"*"ok (loaded)"* ]]
-  [[ "${output}" == *"policy bittorrent:"*"FAIL (enabled, not loaded"* ]]
+  [[ "${output}" == *"policy bittorrent:"*"FAIL (enabled, not loaded; see journalctl -t gvpn-policy.sh"* ]]
 }

@@ -93,6 +93,13 @@ cidrs() {
   [ "$(cat "${SANDBOX}/policy.chain")" = '-A GVPN_POLICY -m comment --comment gvpn-policy:smtp -j GVPN_P_smtp' ]
 }
 
+@test "a firewall that refuses even an empty GVPN_POLICY exits 2" {
+  enable smtp
+  export IPT_REFUSE='GVPN_POLICY'
+  run "${WORKER}" apply
+  [ "${status}" -eq 2 ]
+}
+
 @test "an IP list loads from its cache within the policy's own bounds" {
   enable spamhaus-drop
   mkdir -p "${SANDBOX}/cache"

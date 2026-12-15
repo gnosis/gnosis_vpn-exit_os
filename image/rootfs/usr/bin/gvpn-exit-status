@@ -288,7 +288,7 @@ block_policies() {
     if [[ "${loaded}" == *" ${name} "* ]]; then
       report "policy ${name}" ok "loaded"
     else
-      report "policy ${name}" FAIL "enabled, not loaded; see journalctl -u gvpn-policy.service"
+      report "policy ${name}" FAIL "enabled, not loaded; see journalctl -t gvpn-policy.sh"
     fi
   done
 }

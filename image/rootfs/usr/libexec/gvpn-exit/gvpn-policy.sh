@@ -17,7 +17,9 @@
 # firewall refuses is reported and skipped; the others still load. When the
 # whole transaction is refused (a kernel without xt_string, for example), each
 # policy is loaded on its own. A feed that fails keeps the last good list.
-# apply exits 1 when an enabled policy is not loaded, so the unit shows it.
+# apply exits 1 when an enabled policy is not loaded, which its unit counts as
+# success: the policy fails open and gvpn-exit-status reports it. It exits 2
+# when the firewall refuses even an empty GVPN_POLICY.
 set -euo pipefail
 
 SCRIPT_DIR="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
@@ -195,7 +197,7 @@ cmd_apply() {
 
   if ! render_restore "${stale}" "${valid[@]}" | restore; then
     echo "the firewall refused the policies together; loading each on its own"
-    render_restore "${stale}" | restore || { echo "ERROR the firewall refused an empty GVPN_POLICY"; write_metrics; return 1; }
+    render_restore "${stale}" | restore || { echo "ERROR the firewall refused an empty GVPN_POLICY"; write_metrics; return 2; }
     for name in "${valid[@]}"; do
       if ! render_restore_one "${name}" | restore; then
         echo "${name}: the firewall refused its rules; skipped"

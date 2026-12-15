@@ -301,6 +301,13 @@ unit_text() {
 }
 
 # Fail open: a policy that cannot load must not keep the VPN down.
+# Fail open: a policy that does not load leaves the unit active, so PartOf=
+# still reloads the others when the firewall restarts. Only a firewall that
+# refuses even an empty GVPN_POLICY (exit 2) fails the unit.
+@test "a policy that does not load leaves the policy unit active" {
+  unit_text gvpn-policy.service | grep -qx 'SuccessExitStatus=1'
+}
+
 @test "the VPN server does not require the policies" {
   ! unit_text gnosisvpn-server.service | grep -q '^Requires=.*gvpn-policy.service'
 }

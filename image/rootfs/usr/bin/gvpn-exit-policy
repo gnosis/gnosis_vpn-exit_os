@@ -60,8 +60,14 @@ set_choice() {
   ) 9> "${POLICY_LOCK}"
 }
 
+# apply: load the policies again. The result also goes to the journal under
+# the tag of gvpn-policy.service's own runs, where gvpn-exit-status points.
 apply() {
-  "${POLICY_BIN}" apply
+  local output rc=0
+  output="$("${POLICY_BIN}" apply 2>&1)" || rc=$?
+  [[ -z "${output}" ]] || printf '%s\n' "${output}"
+  printf '%s\n' "${output}" | logger -t gvpn-policy.sh 2>/dev/null || true
+  return "${rc}"
 }
 
 cmd_list() {

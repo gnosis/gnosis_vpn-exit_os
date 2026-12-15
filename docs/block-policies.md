@@ -114,7 +114,9 @@ the command, which writes them safely and applies the change.
 The exit keeps serving when a policy cannot load. `gvpn-exit-status` then shows
 a FAIL line for it.
 
-1. Read the reason: `journalctl -u gvpn-policy.service -b`.
+1. Read the reason: `journalctl -t gvpn-policy.sh -b`. It holds the result of
+   every load: at boot, when the firewall restarts, and after each
+   `gvpn-exit-policy` change.
 2. If the reason is `invalid`, fix the custom file and install it again with
    `add`.
 3. If the reason is `the firewall refused its rules`, the image's kernel does

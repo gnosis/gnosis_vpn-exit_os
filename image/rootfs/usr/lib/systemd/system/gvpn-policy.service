@@ -14,6 +14,10 @@ Before=gnosisvpn-server.service
 [Service]
 Type=oneshot
 RemainAfterExit=yes
+# Exit 1: an enabled policy did not load. The others are loaded, so the unit
+# stays active and PartOf= reloads them with the firewall; gvpn-exit-status,
+# the metrics and greenboot report the policy.
+SuccessExitStatus=1
 ExecStart=/usr/libexec/gvpn-exit/gvpn-policy.sh apply
 # Runs as root on operator-written data. ProtectSystem=full rather than
 # strict: iptables-restore takes its lock in /run.
