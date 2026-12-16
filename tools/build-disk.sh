@@ -18,7 +18,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 # shellcheck source=SCRIPTDIR/../image/versions.env
 source image/versions.env
 
-BIB_IMAGE="quay.io/centos-bootc/bootc-image-builder@sha256:4d8a0d9d173a9f450ff42d70777e1e0a6681a68f5c0f5084b65222eceb1f4d05"
+BIB_IMAGE="quay.io/centos-bootc/bootc-image-builder@sha256:b928804ca5b4c221d420ce6c41e30874513175031a14da2226ea0f2f33ccf1e5"
 kind="${1:?usage: build-disk.sh iso|qcow2 CONFIG_FILE [CHANNEL]}"
 config="${2:?usage: build-disk.sh iso|qcow2 CONFIG_FILE [CHANNEL]}"
 channel="${3:-canary}"
