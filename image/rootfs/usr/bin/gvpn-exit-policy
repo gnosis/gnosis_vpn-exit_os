@@ -51,12 +51,22 @@ locked() {
   ( flock 9; "$@" ) 9> "${POLICY_LOCK}"
 }
 
-# write_choice NAME enable|disable|none: replace NAME's line in policies.conf.
+# write_choice NAME enable|disable|none: replace NAME's line in policies.conf,
+# and any choice of a deprecated name that stands for NAME, so removing the
+# alias file later leaves no stale choice behind.
 write_choice() {
-  local name="$1" verb="$2" tmp
+  local name="$1" verb="$2" tmp line action choice rest
   tmp="$(mktemp "${CONF}.XXXXXX")"
   if [[ -f "${CONF}" ]]; then
-    awk -v name="${name}" '!(($1 == "enable" || $1 == "disable") && $2 == name && NF == 2)' "${CONF}" > "${tmp}"
+    while IFS= read -r line || [[ -n "${line}" ]]; do
+      action="" choice="" rest=""
+      read -r action choice rest <<< "${line}" || true
+      if [[ ( "${action}" == enable || "${action}" == disable ) && -n "${choice}" && -z "${rest}" ]] \
+        && [[ "$(policy_target "${choice}")" == "${name}" ]]; then
+        continue
+      fi
+      printf '%s\n' "${line}"
+    done < "${CONF}" > "${tmp}"
   fi
   [[ "${verb}" == none ]] || echo "${verb} ${name}" >> "${tmp}"
   chmod 0600 "${tmp}"
@@ -154,7 +164,7 @@ cmd_enable() {
     log "WARN ${name} is deprecated; it loads as ${target}"
     valid_policy "${target}"
   fi
-  set_choice "${name}" enable
+  set_choice "${target}" enable
   if (( ${#P_FEEDS[@]} > 0 )); then
     "${POLICY_BIN}" refresh "${target}" || log "WARN ${target}: the list could not be fetched; it loads empty and the refresh timer retries"
   fi
@@ -162,9 +172,10 @@ cmd_enable() {
 }
 
 cmd_disable() {
-  local name="$1"
+  local name="$1" target
   policy_name_ok "${name}" || die "'${name}' is not a policy name"
-  set_choice "${name}" disable
+  target="$(policy_target "${name}")"
+  set_choice "${target}" disable
   apply
 }
 

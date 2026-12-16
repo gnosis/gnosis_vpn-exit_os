@@ -272,12 +272,25 @@ known_policies() {
 
 # policy_target NAME: the policy NAME stands for. A deprecated policy stands
 # for its replacement; every other name, also one without a file, for itself.
+# An unparseable custom override falls back to the catalog file, whose alias
+# this image can still read.
 policy_target() {
-  local file
-  if file="$(policy_file "$1")" && parse_policy "${file}" 2>/dev/null && [[ -n "${P_DEPRECATED}" ]]; then
+  local name="$1" file catalog
+  if ! file="$(policy_file "${name}")"; then
+    echo "${name}"
+    return 0
+  fi
+  if ! parse_policy "${file}" 2>/dev/null; then
+    catalog="${GVPN_POLICY_CATALOG}/${name}.policy"
+    if [[ "${file}" == "${catalog}" ]] || ! parse_policy "${catalog}" 2>/dev/null; then
+      echo "${name}"
+      return 0
+    fi
+  fi
+  if [[ -n "${P_DEPRECATED}" ]]; then
     echo "${P_DEPRECATED}"
   else
-    echo "$1"
+    echo "${name}"
   fi
 }
 
@@ -288,13 +301,19 @@ policy_target() {
 # also undoes an earlier `enable` of a deprecated name of smtp. A name with no
 # file stays in the list, so the caller can report it.
 enabled_policies() {
-  local name verb rest file conf="${GVPN_POLICY_DIR}/policies.conf" kept
+  local name verb rest file catalog conf="${GVPN_POLICY_DIR}/policies.conf" kept
   local -a enabled=()
   while IFS= read -r name; do
     file="$(policy_file "${name}")" || continue
-    parse_policy "${file}" 2>/dev/null || continue
+    if ! parse_policy "${file}" 2>/dev/null; then
+      # A custom override this image cannot parse (for example one written for
+      # a newer format) must not hide the catalog policy's default.
+      catalog="${GVPN_POLICY_CATALOG}/${name}.policy"
+      [[ "${file}" != "${catalog}" ]] || continue
+      parse_policy "${catalog}" 2>/dev/null || continue
+    fi
     [[ "${P_DEFAULT}" == on ]] || continue
-    name="$(policy_target "${name}")"
+    name="${P_DEPRECATED:-${name}}"
     [[ " ${enabled[*]} " == *" ${name} "* ]] || enabled+=("${name}")
   done < <(known_policies)
   if [[ -f "${conf}" ]]; then

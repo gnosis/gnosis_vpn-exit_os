@@ -55,6 +55,27 @@ teardown() {
   echo "${output}"
   [ "${status}" -eq 0 ]
   grep -qx 'gvpn-policy refresh firehol-webclient' "${MOCK_LOG}"
+  # The choice names the replacement, so removing the alias later leaves no
+  # missing enabled policy behind.
+  [ "$(cat "${CONF}")" = 'enable firehol-webclient' ]
+}
+
+@test "disable removes an earlier choice of a deprecated alias" {
+  printf '%s\n' 'format 1' 'deprecated smtp' > "${GVPN_POLICY_DIR}/custom.d/old-smtp.policy"
+  printf '%s\n' 'enable old-smtp' 'enable bittorrent' > "${CONF}"
+  run "${CLI}" disable smtp
+  echo "${output}"
+  [ "${status}" -eq 0 ]
+  [ "$(cat "${CONF}")" = $'enable bittorrent\ndisable smtp' ]
+}
+
+@test "disabling a deprecated name writes its replacement" {
+  printf '%s\n' 'format 1' 'deprecated smtp' > "${GVPN_POLICY_DIR}/custom.d/old-smtp.policy"
+  printf '%s\n' 'enable smtp' > "${CONF}"
+  run "${CLI}" disable old-smtp
+  echo "${output}"
+  [ "${status}" -eq 0 ]
+  [ "$(cat "${CONF}")" = 'disable smtp' ]
 }
 
 @test "enable then disable leaves one line per policy" {

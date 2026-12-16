@@ -246,6 +246,23 @@ render() {
   [ -z "${output}" ]
 }
 
+# A custom override written for a newer image fails to parse after a rollback;
+# the catalog still says whether the policy is on, so the callers report it as
+# enabled but not loaded instead of silently dropping it.
+@test "an unparseable custom override keeps the catalog policy's default" {
+  rm "${GVPN_POLICY_DIR}/policies.conf"
+  custom tor-default-exit 'format 2' 'block-ports tcp 25'
+  run lib enabled_policies
+  [ "${output}" = tor-default-exit ]
+}
+
+@test "a valid custom override replaces the catalog policy's default" {
+  rm "${GVPN_POLICY_DIR}/policies.conf"
+  custom tor-default-exit 'format 1' 'default off' 'block-ports tcp 25'
+  run lib enabled_policies
+  [ -z "${output}" ]
+}
+
 @test "an enabled name without a policy file is still reported as enabled" {
   echo 'enable gone' >> "${GVPN_POLICY_DIR}/policies.conf"
   run lib enabled_policies

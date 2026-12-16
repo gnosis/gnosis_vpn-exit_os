@@ -82,6 +82,19 @@ cidrs() {
   ! grep -q 'iptables -X GVPN_PRIVATE' "${MOCK_LOG}"
 }
 
+# A custom override for a newer image fails to parse after a rollback. The
+# catalog default still enables the policy, so apply reports it and metrics
+# show it as not loaded.
+@test "an unparseable override of a default-on policy is reported as not loaded" {
+  rm "${GVPN_POLICY_DIR}/policies.conf"
+  printf '%s\n' 'format 2' 'block-ports tcp 25' > "${GVPN_POLICY_DIR}/custom.d/tor-default-exit.policy"
+  run "${WORKER}" apply
+  echo "${output}"
+  [ "${status}" -eq 1 ]
+  [[ "${output}" == *"tor-default-exit: invalid; skipped"* ]]
+  grep -qx 'gvpn_policy_loaded{policy="tor-default-exit"} 0' "${SANDBOX}/textfile/gvpn-policy.prom"
+}
+
 @test "an invalid or missing policy is skipped and the others still load" {
   printf '%s\n' 'format 1' 'match-hex tcp "\x13Bit"' > "${GVPN_POLICY_DIR}/custom.d/broken.policy"
   enable broken smtp gone
