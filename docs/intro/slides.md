@@ -45,7 +45,8 @@ node.
   exit)
 - Isolates VPN clients from private ranges and the device's own LAN
 - Sizes per-peer **traffic shaping** from a boot-time uplink measurement
-- Drops traffic to and from an **IP blocklist** (FireHOL level1)
+- Drops traffic to and from an **IP blocklist** (FireHOL level1), plus the
+  **block policies** an operator turns on (BitTorrent, SMTP, more IP lists)
 - Seals credentials into the **TPM**
 - Pulls **signed image updates** and **rolls back** on a red boot (greenboot)
 
@@ -284,6 +285,23 @@ the VPN server on every provisioned boot and caches the sample in
 
 ---
 
+## Block policies
+
+- Operator turns extra blocking on by name with `gvpn-exit-policy enable`.
+  Catalog: `tor-default-exit` **on** by default; `bittorrent`, `smtp`,
+  `windows-shares`, `firehol-webclient`, `reduced-exit` **off**; custom policies
+  in the same line format.
+- Choices live in `/var/lib/gvpn-exit/policies/`: shared by every deployment, so
+  they **survive updates and rollbacks** (`/etc` would not survive a rollback).
+- FORWARD jumps to `GVPN_POLICY` after isolation, before the uplink ACCEPT; one
+  chain per policy that only rejects or drops.
+- **Fails open per policy**: status FAILs and metrics report it; the VPN keeps
+  serving.
+- `bittorrent` is best effort: encrypted peers pass. `reduced-exit` (port
+  allowlist) stops them, and breaks games and VoIP.
+
+---
+
 ## Boot health (greenboot)
 
 3 boot attempts, 24 h watchdog grace. Appliance checks skip on unprovisioned
@@ -293,7 +311,7 @@ devices.
 | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
 | **Required** (`required.d`)   | Firewall, data-guard, blocklist load, VPN server + API ping, `wggvpn`, isolation rules, IPv6 policy, HTB roots, sshd, netdata, node_exporter | **Red boot → can roll back** |
 | Required while Blokli answers | hoprd active within 180 s and stable 60 s more                                                                                               | Red boot                     |
-| **Wanted** (`wanted.d`)       | Default route + DNS, Blokli, hoprd `/healthyz`, blocklist size                                                                               | Logged only                  |
+| **Wanted** (`wanted.d`)       | Default route + DNS, Blokli, hoprd `/healthyz`, blocklist size, block policies loaded                                                        | Logged only                  |
 
 - An **offline device boots green** if its local software is healthy. Green ≠
   clients work.

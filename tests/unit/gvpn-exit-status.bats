@@ -53,6 +53,7 @@ esac'
 case "$2" in
   FORWARD) printf "%s\n" "-P FORWARD DROP" "-A FORWARD -i wggvpn -j GVPN_PRIVATE" "-A FORWARD -i wggvpn -o lan0 -j ACCEPT" ;;
   INPUT) printf "%s\n" "-P INPUT DROP" "-A INPUT -s 10.128.0.0/24 -d 10.128.0.1/32 -i wggvpn -p icmp -m icmp --icmp-type 8 -j ACCEPT" "-A INPUT -i wggvpn -j DROP" "-A INPUT -p tcp --dport 9091 -j ACCEPT" ;;
+  GVPN_POLICY) printf "%s\n" "-N GVPN_POLICY" "-A GVPN_POLICY -m comment --comment \"gvpn-policy:tor-default-exit\" -j GVPN_P_tor-default-exit" ;;
 esac'
   mock_cmd ip6tables 'printf "%s\n" "-P INPUT DROP" "-P FORWARD DROP" "-P OUTPUT DROP"'
   mock_cmd ipset 'echo "Number of entries: 4321"'
@@ -304,6 +305,7 @@ cpu_policy() {
 case "$2" in
   FORWARD) printf "%s\n" "-P FORWARD DROP" "-A FORWARD -i wggvpn -o lan0 -j ACCEPT" "-A FORWARD -i wggvpn -j GVPN_PRIVATE" ;;
   INPUT) printf "%s\n" "-P INPUT DROP" "-A INPUT -s 10.128.0.0/24 -d 10.128.0.1/32 -i wggvpn -p icmp -m icmp --icmp-type 8 -j ACCEPT" "-A INPUT -i wggvpn -j DROP" ;;
+  GVPN_POLICY) printf "%s\n" "-N GVPN_POLICY" "-A GVPN_POLICY -m comment --comment \"gvpn-policy:tor-default-exit\" -j GVPN_P_tor-default-exit" ;;
 esac'
   run "${CLI}"
   [ "${status}" -eq 1 ]
@@ -330,6 +332,7 @@ esac'
 case "$2" in
   FORWARD) printf "%s\n" "-P FORWARD DROP" "-A FORWARD -i wggvpn -j GVPN_PRIVATE" "-A FORWARD -i wggvpn -o lan0 -j ACCEPT" ;;
   INPUT) printf "%s\n" "-P INPUT DROP" "-A INPUT -i wggvpn -j DROP" ;;
+  GVPN_POLICY) printf "%s\n" "-N GVPN_POLICY" "-A GVPN_POLICY -m comment --comment \"gvpn-policy:tor-default-exit\" -j GVPN_P_tor-default-exit" ;;
 esac'
   run "${CLI}"
   [ "${status}" -eq 0 ]
@@ -530,4 +533,31 @@ esac'
   [[ "${output}" == *"== hoprd =="*"skipped (provisioning state unknown, use sudo)"* ]]
   [[ "${output}" == *"== WireGuard =="*"skipped (provisioning state unknown, use sudo)"* ]]
   [[ "${output}" == *"summary: 0 FAIL, 1 WARN"* ]]
+}
+
+@test "a fresh device reports tor-default-exit, and none once it is disabled" {
+  run "${CLI}"
+  [ "${status}" -eq 0 ]
+  [[ "${output}" == *"policy tor-default-exit:"*"ok (loaded)"* ]]
+  mkdir -p "${GVPN_POLICY_DIR}"
+  echo 'disable tor-default-exit' > "${GVPN_POLICY_DIR}/policies.conf"
+  run "${CLI}"
+  [[ "${output}" == *"block policies:"*"none enabled"* ]]
+}
+
+# Fail open keeps the exit serving, so the diagnostic is where an operator
+# learns that a policy they rely on is not enforced.
+@test "an enabled policy that is not loaded fails the diagnostic" {
+  mkdir -p "${GVPN_POLICY_DIR}"
+  printf '%s\n' 'enable smtp' 'enable bittorrent' > "${GVPN_POLICY_DIR}/policies.conf"
+  mock_cmd iptables '
+case "$2" in
+  FORWARD) printf "%s\n" "-P FORWARD DROP" "-A FORWARD -i wggvpn -j GVPN_PRIVATE" "-A FORWARD -i wggvpn -o lan0 -j ACCEPT" ;;
+  INPUT) printf "%s\n" "-P INPUT DROP" "-A INPUT -i wggvpn -j DROP" ;;
+  GVPN_POLICY) printf "%s\n" "-N GVPN_POLICY" "-A GVPN_POLICY -m comment --comment \"gvpn-policy:smtp\" -j GVPN_P_smtp" ;;
+esac'
+  run "${CLI}"
+  [ "${status}" -eq 1 ]
+  [[ "${output}" == *"policy smtp:"*"ok (loaded)"* ]]
+  [[ "${output}" == *"policy bittorrent:"*"FAIL (enabled, not loaded; see journalctl -t gvpn-policy.sh"* ]]
 }

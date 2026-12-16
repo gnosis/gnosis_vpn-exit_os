@@ -45,6 +45,7 @@ your own key before provisioning
 | Move a device to the production repository | [Switch registry](docs/switch-registry.md)                                 |
 | Move a device between canary and stable    | [Switch channel](docs/switch-registry.md#switch-between-canary-and-stable) |
 | Give a device a new identity and Safe      | [Switch identity](docs/switch-identity.md)                                 |
+| Block torrenting, SMTP or more IP lists    | [Block policies](docs/block-policies.md)                                   |
 | Get back into a device that lost its keys  | [Recovery stick](docs/recovery.md)                                         |
 | Understand runtime behaviour               | [Architecture](docs/architecture.md)                                       |
 | Check gaps and planned work                | [Roadmap](docs/roadmap.md)                                                 |

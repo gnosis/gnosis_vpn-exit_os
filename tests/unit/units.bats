@@ -283,3 +283,58 @@ unit_text() {
   grep -qx 'RestrictNamespaces=yes' <<< "${text}"
   grep -qx 'ProtectKernelTunables=yes' <<< "${text}"
 }
+
+# A firewall restart reloads the static ruleset, which empties GVPN_POLICY;
+# PartOf= reloads the policies with it.
+@test "the policies load before the VPN server, after and with the firewall, unprovisioned too" {
+  local text
+  text="$(unit_text gvpn-policy.service)"
+  grep -qx 'ExecStart=/usr/libexec/gvpn-exit/gvpn-policy.sh apply' <<< "${text}"
+  grep -qx 'RemainAfterExit=yes' <<< "${text}"
+  grep -q '^Requires=.*gvpn-exit-firewall.service' <<< "${text}"
+  grep -q '^After=.*gvpn-exit-firewall.service' <<< "${text}"
+  grep -q '^PartOf=.*gvpn-exit-firewall.service' <<< "${text}"
+  grep -q '^Before=.*gnosisvpn-server.service' <<< "${text}"
+  ! grep -q 'identity/provisioned' <<< "${text}"
+  sed -n '/^RUN systemctl enable/,/systemctl mask/p' "${REPO_ROOT}/image/Containerfile" \
+    | grep -q 'gvpn-policy.service'
+}
+
+# Fail open: a policy that cannot load must not keep the VPN down.
+# Fail open: a policy that does not load leaves the unit active, so PartOf=
+# still reloads the others when the firewall restarts. Only a firewall that
+# refuses even an empty GVPN_POLICY (exit 2) fails the unit.
+@test "a policy that does not load leaves the policy unit active" {
+  unit_text gvpn-policy.service | grep -qx 'SuccessExitStatus=1'
+}
+
+@test "the VPN server does not require the policies" {
+  ! unit_text gnosisvpn-server.service | grep -q '^Requires=.*gvpn-policy.service'
+}
+
+@test "the feed refresh also refreshes the policy lists, under the policy lock" {
+  local text
+  text="$(unit_text gvpn-blocklist-refresh.service)"
+  grep -qx 'ExecStart=/usr/libexec/gvpn-exit/gvpn-policy.sh refresh' <<< "${text}"
+  grep -q '^ReadWritePaths=.*/run/gvpn-exit' <<< "${text}"
+}
+
+@test "the operator's policy choices live in /var, private to root" {
+  grep -qx 'd /var/lib/gvpn-exit/policies 0700 root root -' "${ROOTFS}/usr/lib/tmpfiles.d/gvpn-exit.conf"
+  grep -qx 'd /var/lib/gvpn-exit/policies/custom.d 0700 root root -' "${ROOTFS}/usr/lib/tmpfiles.d/gvpn-exit.conf"
+}
+
+# A refresh the timer catches up on at boot must not run ahead of the policy
+# load that the VPN server is ordered after.
+@test "the feed refresh runs after the policy load" {
+  unit_text gvpn-blocklist-refresh.service | grep -q '^After=.*gvpn-policy.service'
+}
+
+# The loader runs as root on operator-written data; it writes only its
+# metrics and the lock files in /run.
+@test "the policy load can write only its metrics and /run" {
+  local text
+  text="$(unit_text gvpn-policy.service)"
+  grep -qx 'ProtectSystem=strict' <<< "${text}"
+  grep -qx 'ReadWritePaths=/var/lib/node_exporter/textfile /run' <<< "${text}"
+}

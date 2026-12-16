@@ -1,0 +1,4 @@
+format 1
+description Outbound SMTP to mail servers (TCP 25), the usual path for spam
+default off
+block-ports tcp 25

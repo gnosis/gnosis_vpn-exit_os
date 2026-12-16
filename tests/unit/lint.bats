@@ -16,7 +16,7 @@ load helpers
   for f in "${LIBEXEC}"/*.sh "${ROOTFS}"/usr/bin/* "${ROOTFS}"/usr/lib/greenboot/check/*/*.sh \
       "${ROOTFS}"/usr/lib/greenboot/*.d/*.sh "${ROOTFS}"/usr/lib/NetworkManager/dispatcher.d/*; do
     case "$(basename "${f}")" in
-      lib.sh|checks.sh|public-ip.sh) [ ! -x "${f}" ] || { echo "${f} should not be executable"; false; } ;;
+      lib.sh|checks.sh|public-ip.sh|policy.sh) [ ! -x "${f}" ] || { echo "${f} should not be executable"; false; } ;;
       *) [ -x "${f}" ] || { echo "${f} is not executable"; false; } ;;
     esac
   done

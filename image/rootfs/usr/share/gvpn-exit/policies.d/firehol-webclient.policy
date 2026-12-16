@@ -1,0 +1,11 @@
+# FireHOL webclient: malware, botnet control and ransomware hosts that a web
+# client should not reach. About 550 entries, under 4% of them also in level1
+# (December 2026). Spamhaus DROP is not a policy: level1, which is always on,
+# already holds all of it.
+format 1
+description FireHOL webclient: malware, botnet control and ransomware hosts beyond the baseline list
+default off
+feed https://raw.githubusercontent.com/firehol/blocklist-ipsets/master/firehol_webclient.netset
+min-entries 100
+max-entries 16384
+max-coverage-pct 1

@@ -88,3 +88,21 @@ chain_s() {
   grep -qx ':GVPN_PRIVATE - \[0:0\]' "${RULES}"
   grep -q 'GVPN_PRIVATE' "${LIBEXEC}/wg-hooks.sh"
 }
+
+# The policy chain sits behind the isolation jump and ahead of the uplink
+# ACCEPT that wg-hooks.sh appends, so a policy can never open a path that
+# isolation closes, and every client packet crosses it.
+@test "FORWARD sends wggvpn through GVPN_POLICY right after GVPN_PRIVATE" {
+  grep -qx ':GVPN_POLICY - \[0:0\]' "${RULES}"
+  run grep -n -e '^-A FORWARD -i wggvpn -j GVPN_PRIVATE$' -e '^-A FORWARD -i wggvpn -j GVPN_POLICY$' "${RULES}"
+  [ "${#lines[@]}" -eq 2 ]
+  [[ "${lines[0]}" == *GVPN_PRIVATE ]]
+  [[ "${lines[1]}" == *GVPN_POLICY ]]
+}
+
+@test "the match modules the policies use load at boot" {
+  local conf="${ROOTFS}/usr/lib/modules-load.d/gvpn-exit.conf" module
+  for module in xt_string ts_kmp xt_connbytes ip_set_bitmap_port; do
+    grep -qx "${module}" "${conf}" || { echo "${module} missing"; false; }
+  done
+}

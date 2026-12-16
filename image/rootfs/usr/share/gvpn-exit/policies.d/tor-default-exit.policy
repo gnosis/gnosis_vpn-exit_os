@@ -1,0 +1,7 @@
+# The ports the Tor default ExitPolicy rejects: SMTP, NNTP, Windows RPC and
+# SMB, and old file sharing (Kazaa, eDonkey, Gnutella, WinMX, BitTorrent's
+# classic range). Tor carries TCP only, so this does too. Breaks Usenet.
+format 1
+description Ports the Tor default exit policy rejects: mail, Usenet, Windows shares, classic file sharing
+default on
+block-ports tcp 25,119,135:139,445,563,1214,4661:4666,6346:6429,6699,6881:6999

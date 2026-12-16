@@ -164,6 +164,7 @@ STATIC_PRIVATE_JUMP='-i wggvpn -j GVPN_PRIVATE'
 -o wggvpn -m set --match-set gvpn-blocklist src -j DROP
 -i wggvpn -m set --match-set gvpn-blocklist dst -j DROP
 -i wggvpn -j GVPN_PRIVATE
+-i wggvpn -j GVPN_POLICY
 -o wggvpn -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
 -i wggvpn -o lan0 -j ACCEPT"
   diff <(echo "${expected}") <(forward_chain)

@@ -1,0 +1,212 @@
+#!/usr/bin/env bash
+# Turn block policies on and off (run as root via sudo).
+#
+#   gvpn-exit-policy list            every policy: on/off, loaded, source
+#   gvpn-exit-policy show NAME       the policy file and its state
+#   gvpn-exit-policy enable NAME     turn NAME on and apply; an IP list is
+#                                    fetched once first
+#   gvpn-exit-policy disable NAME    turn NAME off and apply
+#   gvpn-exit-policy add FILE        check a custom policy and install it as
+#                                    NAME.policy; enable it separately
+#   gvpn-exit-policy remove NAME     delete a custom policy and its choice
+#   gvpn-exit-policy apply           load the enabled policies again
+#
+# The choices live in /var/lib/gvpn-exit/policies, which every deployment
+# shares: they survive upgrades and rollbacks. A choice is kept even when the
+# firewall refuses the policy; the command then fails and says why.
+set -euo pipefail
+
+# shellcheck source=SCRIPTDIR/../libexec/gvpn-exit/policy.sh
+source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../libexec/gvpn-exit/policy.sh"
+load_exit_env
+
+POLICY_BIN="${GVPN_POLICY_BIN:-/usr/libexec/gvpn-exit/gvpn-policy.sh}"
+CONF="${GVPN_POLICY_DIR}/policies.conf"
+CUSTOM_DIR="${GVPN_POLICY_DIR}/custom.d"
+POLICY_LOCK="${GVPN_RUN_DIR}/policy.lock"
+
+usage() {
+  echo "usage: ${0} list | show NAME | enable NAME | disable NAME | add FILE | remove NAME | apply" >&2
+}
+
+die() {
+  log "ERROR $*"
+  exit 1
+}
+
+# valid_policy NAME: NAME names a policy file that parses; the P_* variables
+# hold it afterwards.
+valid_policy() {
+  local name="$1" file
+  policy_name_ok "${name}" || die "'${name}' is not a policy name (a-z, 0-9 and -, at most 20 characters)"
+  file="$(policy_file "${name}")" || die "no policy ${name}; '${0} list' shows them"
+  parse_policy "${file}" || die "${name} is invalid; nothing changed"
+}
+
+# locked COMMAND...: run COMMAND under the policy lock, which gvpn-policy.sh
+# holds while it reads the policy files, so it reads every file either before
+# or after a change, never half-way.
+locked() {
+  mkdir -p "${GVPN_POLICY_DIR}" "${GVPN_RUN_DIR}"
+  ( flock 9; "$@" ) 9> "${POLICY_LOCK}"
+}
+
+# write_choice NAME enable|disable|none: replace NAME's line in policies.conf,
+# and any choice of a deprecated name that stands for NAME, so removing the
+# alias file later leaves no stale choice behind.
+write_choice() {
+  local name="$1" verb="$2" tmp line action choice rest
+  tmp="$(mktemp "${CONF}.XXXXXX")"
+  if [[ -f "${CONF}" ]]; then
+    while IFS= read -r line || [[ -n "${line}" ]]; do
+      action="" choice="" rest=""
+      read -r action choice rest <<< "${line}" || true
+      if [[ ( "${action}" == enable || "${action}" == disable ) && -n "${choice}" && -z "${rest}" ]] \
+        && [[ "$(policy_target "${choice}")" == "${name}" ]]; then
+        continue
+      fi
+      printf '%s\n' "${line}"
+    done < "${CONF}" > "${tmp}"
+  fi
+  [[ "${verb}" == none ]] || echo "${verb} ${name}" >> "${tmp}"
+  chmod 0600 "${tmp}"
+  mv -f "${tmp}" "${CONF}"
+}
+
+set_choice() {
+  locked write_choice "$@"
+}
+
+# install_policy SRC BASE: copy SRC to custom.d/BASE, atomically.
+install_policy() {
+  local src="$1" base="$2" tmp
+  mkdir -p "${CUSTOM_DIR}"
+  tmp="$(mktemp "${CUSTOM_DIR}/.${base}.XXXXXX")"
+  if ! { cp "${src}" "${tmp}" && chmod 0600 "${tmp}" && mv -f "${tmp}" "${CUSTOM_DIR}/${base}"; }; then
+    rm -f "${tmp}"
+    return 1
+  fi
+}
+
+# remove_policy NAME: delete the custom policy NAME. Without a catalog policy
+# of the same name, its choice and its cached list go too, so a later policy
+# of that name starts clean; a removed override falls back to the catalog
+# policy and keeps both.
+remove_policy() {
+  local name="$1" cache="${GVPN_BLOCKLIST_CACHE_DIR}/policy-$1.cidr"
+  rm -f "${CUSTOM_DIR}/${name}.policy"
+  policy_file "${name}" > /dev/null && return 0
+  write_choice "${name}" none
+  rm -f "${cache}" "${cache}.failed"
+}
+
+# apply: load the policies again. The result also goes to the journal under
+# the tag of gvpn-policy.service's own runs, where gvpn-exit-status points.
+apply() {
+  local output rc=0
+  output="$("${POLICY_BIN}" apply 2>&1)" || rc=$?
+  [[ -z "${output}" ]] || printf '%s\n' "${output}"
+  printf '%s\n' "${output}" | logger -t gvpn-policy.sh 2>/dev/null || true
+  return "${rc}"
+}
+
+# The choices are root's (0700); without access every policy would look off.
+need_access() {
+  if [[ -e "${GVPN_POLICY_DIR}" && ( ! -r "${GVPN_POLICY_DIR}" || ! -x "${GVPN_POLICY_DIR}" ) ]]; then
+    die "cannot read ${GVPN_POLICY_DIR}; run it with sudo"
+  fi
+}
+
+cmd_list() {
+  local name file enabled loaded state load description source
+  need_access
+  enabled=" $(enabled_policies | tr '\n' ' ') "
+  loaded=" $(iptables -S GVPN_POLICY 2>/dev/null | loaded_policies | tr '\n' ' ' || true) "
+  printf '%-20s %-4s %-10s %-9s %s\n' POLICY ON LOADED SOURCE DESCRIPTION
+  while IFS= read -r name; do
+    state=off
+    [[ "${enabled}" == *" ${name} "* ]] && state=on
+    load=-
+    [[ "${loaded}" == *" ${name} "* ]] && load=yes
+    [[ "${state}" == on && "${load}" == - ]] && load=NO
+    description="(invalid)"
+    source="$(policy_source "${name}")" || { source=missing; description="(no policy file in this image)"; }
+    if file="$(policy_file "${name}")" && parse_policy "${file}" 2>/dev/null; then
+      description="${P_DESCRIPTION}"
+      [[ -z "${P_DEPRECATED}" ]] || description="deprecated, use ${P_DEPRECATED}"
+    fi
+    printf '%-20s %-4s %-10s %-9s %s\n' "${name}" "${state}" "${load}" "${source}" "${description}"
+  # An enabled policy without a file, such as one from a newer catalog after a
+  # rollback, is listed too.
+  done < <({ known_policies; enabled_policies; } | sort -u)
+}
+
+cmd_show() {
+  local name="$1" file
+  need_access
+  valid_policy "${name}"
+  file="$(policy_file "${name}")"
+  echo "policy    ${name} ($(policy_source "${name}"), ${file})"
+  if [[ " $(enabled_policies | tr '\n' ' ') " == *" ${name} "* ]]; then echo "state     on"; else echo "state     off"; fi
+  if (( ${#P_HEX[@]} > 0 )); then
+    echo "note      best effort: payload signatures do not see encrypted traffic"
+  fi
+  echo
+  cat "${file}"
+}
+
+cmd_enable() {
+  local name="$1" target
+  valid_policy "${name}"
+  target="${name}"
+  if [[ -n "${P_DEPRECATED}" ]]; then
+    target="${P_DEPRECATED}"
+    log "WARN ${name} is deprecated; it loads as ${target}"
+    valid_policy "${target}"
+  fi
+  set_choice "${target}" enable
+  if (( ${#P_FEEDS[@]} > 0 )); then
+    "${POLICY_BIN}" refresh "${target}" || log "WARN ${target}: the list could not be fetched; it loads empty and the refresh timer retries"
+  fi
+  apply
+}
+
+cmd_disable() {
+  local name="$1" target
+  policy_name_ok "${name}" || die "'${name}' is not a policy name"
+  target="$(policy_target "${name}")"
+  set_choice "${target}" disable
+  apply
+}
+
+cmd_add() {
+  local src="$1" base name
+  [[ -f "${src}" ]] || die "no file ${src}"
+  base="${src##*/}"
+  [[ "${base}" == *.policy ]] || die "a policy file is named NAME.policy"
+  name="${base%.policy}"
+  policy_name_ok "${name}" || die "'${name}' is not a policy name (a-z, 0-9 and -, at most 20 characters)"
+  parse_policy "${src}" || die "${base} is invalid; nothing installed"
+  locked install_policy "${src}" "${base}" || die "cannot install ${base}"
+  if [[ "$(policy_source "${name}")" == override ]]; then
+    echo "${name} now overrides the catalog policy of the same name"
+  fi
+  echo "installed ${name}; turn it on with: ${0} enable ${name}"
+}
+
+cmd_remove() {
+  local name="$1"
+  policy_name_ok "${name}" || die "'${name}' is not a policy name"
+  [[ -f "${CUSTOM_DIR}/${name}.policy" ]] || die "${name} is not a custom policy; disable a catalog policy instead"
+  locked remove_policy "${name}"
+  apply
+}
+
+case "${1:-}" in
+  list) cmd_list ;;
+  show|enable|disable|add|remove)
+    (( $# == 2 )) || { usage; exit 64; }
+    "cmd_$1" "$2" ;;
+  apply) apply ;;
+  *) usage; exit 64 ;;
+esac

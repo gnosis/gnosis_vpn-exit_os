@@ -25,6 +25,61 @@ setup_sandbox() {
   export GVPN_IDENTITY_DIR="${SANDBOX}/identity"
   export GVPN_CREDS_DIR="${SANDBOX}/creds"
   export GVPN_RUN_DIR="${SANDBOX}/run"
+  # The shipped catalog, only tor-default-exit on by default, and no operator
+  # choices.
+  export GVPN_POLICY_CATALOG="${SHARE}/policies.d"
+  export GVPN_POLICY_DIR="${SANDBOX}/policies"
+}
+
+# mock_firewall
+# iptables-restore keeps each load in ${SANDBOX}/restore.N and refuses one
+# whose text matches IPT_REFUSE (a grep pattern), the way a kernel without a
+# match module refuses the whole transaction. `iptables -S GVPN_POLICY` prints
+# the jumps the loads left behind, `iptables -S` the chains in
+# ${SANDBOX}/chains. ipset keeps what it restores in ${SANDBOX}/ipset.in and
+# lists the sets in ${SANDBOX}/sets plus the ones it created. Like the kernel,
+# it keeps each set's type in ${SANDBOX}/sets.d/NAME and refuses
+# `create -exist` for an existing set with other parameters.
+mock_firewall() {
+  mock_cmd iptables-restore '
+f="${SANDBOX}/restore.$(find "${SANDBOX}" -maxdepth 1 -name "restore.*" | wc -l)"
+cat > "${f}"
+if [[ -n "${IPT_REFUSE:-}" ]] && grep -q -- "${IPT_REFUSE}" "${f}"; then exit 1; fi
+if grep -q "^:GVPN_POLICY " "${f}"; then : > "${SANDBOX}/policy.chain"; fi
+grep "^-A GVPN_POLICY " "${f}" >> "${SANDBOX}/policy.chain" || true'
+  mock_cmd iptables '
+case "$1 ${2:-}" in
+  "-S GVPN_POLICY") cat "${SANDBOX}/policy.chain" 2>/dev/null || true ;;
+  "-S ") cat "${SANDBOX}/chains" 2>/dev/null || true ;;
+esac'
+  mkdir -p "${SANDBOX}/sets.d"
+  mock_cmd ipset '
+d="${SANDBOX}/sets.d"
+case "$1" in
+  restore)
+    tee -a "${SANDBOX}/ipset.in" | head -n 1 | { read -r _ name type; echo "${type}" > "${d}/${name}"; } ;;
+  create)
+    name="$2"; shift 2; type="${*% -exist}"
+    if [[ -e "${d}/${name}" ]]; then [[ "$(< "${d}/${name}")" == "${type}" ]] || exit 1; else echo "${type}" > "${d}/${name}"; fi ;;
+  swap)
+    mv "${d}/$2" "${d}/.swap"; mv "${d}/$3" "${d}/$2"; mv "${d}/.swap" "${d}/$3" ;;
+  destroy) rm -f "${d}/$2" ;;
+  list)
+    if [[ "${2:-}" == -n && -n "${3:-}" ]]; then
+      [[ -e "${d}/$3" ]] || grep -qx -- "$3" "${SANDBOX}/sets" 2>/dev/null
+    elif [[ "${2:-}" == -n ]]; then
+      { cat "${SANDBOX}/sets" 2>/dev/null; ls "${d}"; } | sort -u
+    else
+      echo "Number of entries: 0"
+    fi ;;
+esac'
+}
+
+# The restore text of the last iptables-restore call.
+last_restore() {
+  local n
+  n="$(find "${SANDBOX}" -maxdepth 1 -name 'restore.*' | wc -l)"
+  cat "${SANDBOX}/restore.$((n - 1))"
 }
 
 teardown_sandbox() {
