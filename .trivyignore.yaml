@@ -45,3 +45,291 @@ vulnerabilities:
       only connects to services on the appliance itself (node_exporter on
       http://127.0.0.1:9100, systemd over D-Bus, netdata's stock autodetection
       on localhost).
+
+  - id: CVE-2026-94603
+    paths:
+      - usr/bin/podman
+      - usr/libexec/podman/quadlet
+      - usr/libexec/podman/rootlessport
+    purls:
+      - pkg:golang/github.com/containers/podman/v5@v5.0.0-20261124000000-6bb5f0db5171%2Bdirty
+    statement: >-
+      Fixed in the packaged release, hidden by Go metadata: Fedora 44 ships
+      podman 5:5.8.11-1.fc44, built from upstream v5.8.11 (commit
+      2fe8b50c2bfba110e8b9dfd28828d77c64973056), past the 5.8.8 fix. Go
+      buildinfo records the module as
+      v5.0.0-20261124000000-6bb5f0db5171+dirty, so Trivy cannot read the RPM
+      version. The appliance runs no containers and never invokes podman, so
+      the checkpoint and restore path is unused.
+  - id: CVE-2024-3056
+    paths:
+      - usr/bin/podman
+      - usr/libexec/podman/quadlet
+      - usr/libexec/podman/rootlessport
+    purls:
+      - pkg:golang/github.com/containers/podman/v5@v5.0.0-20261124000000-6bb5f0db5171%2Bdirty
+    statement: >-
+      Not exercised: the flaw needs containers that share an IPC namespace
+      and a restartable malicious container. The appliance runs no
+      containers and never invokes podman.
+  - id: CVE-2025-4953
+    paths:
+      - usr/bin/podman
+      - usr/libexec/podman/quadlet
+      - usr/libexec/podman/rootlessport
+    purls:
+      - pkg:golang/github.com/containers/podman/v5@v5.0.0-20261124000000-6bb5f0db5171%2Bdirty
+    statement: >-
+      Not exercised: the flaw needs podman build with RUN --mount=type=bind.
+      The appliance runs no containers or builds and never invokes podman.
+  - id: CVE-2025-6032
+    paths:
+      - usr/bin/podman
+      - usr/libexec/podman/quadlet
+      - usr/libexec/podman/rootlessport
+    purls:
+      - pkg:golang/github.com/containers/podman/v5@v5.0.0-20261124000000-6bb5f0db5171%2Bdirty
+    statement: >-
+      Fixed upstream (5.5.2) and in the packaged release: Fedora 44 ships
+      podman 5:5.8.11-1.fc44, built from upstream v5.8.11 (commit
+      2fe8b50c2bfba110e8b9dfd28828d77c64973056), past 5.5.2. Go buildinfo
+      records the module as v5.0.0-20261124000000-6bb5f0db5171+dirty, so
+      Trivy cannot read the RPM version. Not exercised: the appliance never
+      runs podman or podman machine.
+  - id: CVE-2025-9566
+    paths:
+      - usr/bin/podman
+      - usr/libexec/podman/quadlet
+      - usr/libexec/podman/rootlessport
+    purls:
+      - pkg:golang/github.com/containers/podman/v5@v5.0.0-20261124000000-6bb5f0db5171%2Bdirty
+    statement: >-
+      Fixed upstream (v5.6.1) and in the packaged release: Fedora 44 ships
+      podman 5:5.8.11-1.fc44, built from upstream v5.8.11 (commit
+      2fe8b50c2bfba110e8b9dfd28828d77c64973056), past v5.6.1. Go buildinfo
+      records the module as v5.0.0-20261124000000-6bb5f0db5171+dirty, so
+      Trivy cannot read the RPM version. Not exercised: the appliance never
+      runs podman or kube play.
+  - id: CVE-2026-57231
+    paths:
+      - usr/bin/podman
+      - usr/libexec/podman/quadlet
+      - usr/libexec/podman/rootlessport
+    purls:
+      - pkg:golang/github.com/containers/podman/v5@v5.0.0-20261124000000-6bb5f0db5171%2Bdirty
+    statement: >-
+      Fixed upstream (5.8.4) and in the packaged release: Fedora 44 ships
+      podman 5:5.8.11-1.fc44, built from upstream v5.8.11 (commit
+      2fe8b50c2bfba110e8b9dfd28828d77c64973056), past 5.8.4. Go buildinfo
+      records the module as v5.0.0-20261124000000-6bb5f0db5171+dirty, so
+      Trivy cannot read the RPM version. Not exercised: the appliance runs
+      no containers and never invokes podman.
+  - id: CVE-2026-116591
+    paths:
+      - usr/libexec/netdata/plugins.d/go.d.plugin
+      - usr/libexec/netdata/plugins.d/snmp-trap-profile-gen
+    purls:
+      - pkg:golang/github.com/klauspost/compress@v1.20.0
+    statement: >-
+      Not exercised: netdata's go.d.plugin and snmp-trap-profile-gen decode
+      no zstd frame from the network or an untrusted file. They read local
+      configuration, local profiles and localhost services; netdata is
+      configured local-only.
+  - id: CVE-2026-97044
+    paths:
+      - usr/libexec/netdata/plugins.d/go.d.plugin
+    purls:
+      - pkg:golang/golang.org/x/net@v0.59.0
+    statement: >-
+      Not exercised: netdata's go.d.plugin converts only the configured
+      localhost target names to ASCII; no untrusted Unicode hostname reaches
+      x/net/idna.
+  - id: CVE-2026-97047
+    paths:
+      - usr/libexec/netdata/plugins.d/go.d.plugin
+    purls:
+      - pkg:golang/golang.org/x/net@v0.59.0
+    statement: >-
+      Not in the binary: go.d.plugin links golang.org/x/net/http2 only as a
+      client; the vulnerable server responseWriterState trailer methods are
+      absent.
+  - id: CVE-2026-97044
+    paths:
+      - usr/bin/prometheus-node-exporter
+      - usr/bin/skopeo
+      - usr/lib/dracut/modules.d/30ignition/ignition
+    purls:
+      - pkg:golang/stdlib@v1.26.10
+    statement: >-
+      Not exercised: the affected code converts configured ASCII host names
+      (localhost and the update registry) to ASCII; no untrusted Unicode
+      hostname reaches net/http. The fix ships in Go 1.26.12 and 1.27.5,
+      newer than the Fedora 44 and netdata toolchains here.
+  - id: CVE-2026-97047
+    paths:
+      - usr/bin/prometheus-node-exporter
+      - usr/bin/skopeo
+      - usr/lib/dracut/modules.d/30ignition/ignition
+    purls:
+      - pkg:golang/stdlib@v1.26.10
+    statement: >-
+      Not exercised: no Go binary on the image runs
+      net/http/httputil.ReverseProxy, and the only HTTP servers (netdata and
+      node_exporter) listen on 127.0.0.1 only.
+  - id: CVE-2026-97048
+    paths:
+      - usr/bin/prometheus-node-exporter
+      - usr/bin/skopeo
+      - usr/lib/dracut/modules.d/30ignition/ignition
+    purls:
+      - pkg:golang/stdlib@v1.26.10
+    statement: >-
+      Not exercised: no Go binary on the image parses multipart forms or
+      Content-Disposition headers from an untrusted peer; netdata and
+      node_exporter listen on 127.0.0.1 only.
+  - id: CVE-2026-97049
+    paths:
+      - usr/bin/prometheus-node-exporter
+      - usr/bin/skopeo
+      - usr/lib/dracut/modules.d/30ignition/ignition
+    purls:
+      - pkg:golang/stdlib@v1.26.10
+    statement: >-
+      Not exercised: no Go binary on the image parses multipart forms or
+      Content-Disposition headers from an untrusted peer; netdata and
+      node_exporter listen on 127.0.0.1 only.
+  - id: CVE-2026-97053
+    paths:
+      - usr/bin/prometheus-node-exporter
+      - usr/bin/skopeo
+      - usr/lib/dracut/modules.d/30ignition/ignition
+    purls:
+      - pkg:golang/stdlib@v1.26.10
+    statement: >-
+      Not exercised: the image sets no http_proxy or https_proxy and no Go
+      binary is configured with an https:// proxy.
+  - id: CVE-2026-97044
+    paths:
+      - usr/bin/podman
+      - usr/bin/prometheus-node-exporter
+      - usr/libexec/podman/quadlet
+      - usr/libexec/podman/rootlessport
+    purls:
+      - pkg:golang/stdlib@v1.26.11
+    statement: >-
+      Not exercised: the affected code converts configured ASCII host names
+      (localhost and the update registry) to ASCII; no untrusted Unicode
+      hostname reaches net/http. The fix ships in Go 1.26.12 and 1.27.5,
+      newer than the Fedora 44 and netdata toolchains here.
+  - id: CVE-2026-97047
+    paths:
+      - usr/bin/podman
+      - usr/bin/prometheus-node-exporter
+      - usr/libexec/podman/quadlet
+      - usr/libexec/podman/rootlessport
+    purls:
+      - pkg:golang/stdlib@v1.26.11
+    statement: >-
+      Not exercised: no Go binary on the image runs
+      net/http/httputil.ReverseProxy, and the only HTTP servers (netdata and
+      node_exporter) listen on 127.0.0.1 only.
+  - id: CVE-2026-97048
+    paths:
+      - usr/bin/podman
+      - usr/bin/prometheus-node-exporter
+      - usr/libexec/podman/quadlet
+      - usr/libexec/podman/rootlessport
+    purls:
+      - pkg:golang/stdlib@v1.26.11
+    statement: >-
+      Not exercised: no Go binary on the image parses multipart forms or
+      Content-Disposition headers from an untrusted peer; netdata and
+      node_exporter listen on 127.0.0.1 only.
+  - id: CVE-2026-97049
+    paths:
+      - usr/bin/podman
+      - usr/bin/prometheus-node-exporter
+      - usr/libexec/podman/quadlet
+      - usr/libexec/podman/rootlessport
+    purls:
+      - pkg:golang/stdlib@v1.26.11
+    statement: >-
+      Not exercised: no Go binary on the image parses multipart forms or
+      Content-Disposition headers from an untrusted peer; netdata and
+      node_exporter listen on 127.0.0.1 only.
+  - id: CVE-2026-97053
+    paths:
+      - usr/bin/podman
+      - usr/bin/prometheus-node-exporter
+      - usr/libexec/podman/quadlet
+      - usr/libexec/podman/rootlessport
+    purls:
+      - pkg:golang/stdlib@v1.26.11
+    statement: >-
+      Not exercised: the image sets no http_proxy or https_proxy and no Go
+      binary is configured with an https:// proxy.
+  - id: CVE-2026-97044
+    paths:
+      - usr/bin/nd-mcp
+      - usr/libexec/netdata/plugins.d/cgroup-name
+      - usr/libexec/netdata/plugins.d/ebpf-go.plugin
+      - usr/libexec/netdata/plugins.d/go.d.plugin
+      - usr/libexec/netdata/plugins.d/snmp-trap-profile-gen
+    purls:
+      - pkg:golang/stdlib@v1.27.3
+    statement: >-
+      Not exercised: the affected code converts configured ASCII host names
+      (localhost and the update registry) to ASCII; no untrusted Unicode
+      hostname reaches net/http. The fix ships in Go 1.26.12 and 1.27.5,
+      newer than the Fedora 44 and netdata toolchains here.
+  - id: CVE-2026-97047
+    paths:
+      - usr/bin/nd-mcp
+      - usr/libexec/netdata/plugins.d/cgroup-name
+      - usr/libexec/netdata/plugins.d/ebpf-go.plugin
+      - usr/libexec/netdata/plugins.d/go.d.plugin
+      - usr/libexec/netdata/plugins.d/snmp-trap-profile-gen
+    purls:
+      - pkg:golang/stdlib@v1.27.3
+    statement: >-
+      Not exercised: no Go binary on the image runs
+      net/http/httputil.ReverseProxy, and the only HTTP servers (netdata and
+      node_exporter) listen on 127.0.0.1 only.
+  - id: CVE-2026-97048
+    paths:
+      - usr/bin/nd-mcp
+      - usr/libexec/netdata/plugins.d/cgroup-name
+      - usr/libexec/netdata/plugins.d/ebpf-go.plugin
+      - usr/libexec/netdata/plugins.d/go.d.plugin
+      - usr/libexec/netdata/plugins.d/snmp-trap-profile-gen
+    purls:
+      - pkg:golang/stdlib@v1.27.3
+    statement: >-
+      Not exercised: no Go binary on the image parses multipart forms or
+      Content-Disposition headers from an untrusted peer; netdata and
+      node_exporter listen on 127.0.0.1 only.
+  - id: CVE-2026-97049
+    paths:
+      - usr/bin/nd-mcp
+      - usr/libexec/netdata/plugins.d/cgroup-name
+      - usr/libexec/netdata/plugins.d/ebpf-go.plugin
+      - usr/libexec/netdata/plugins.d/go.d.plugin
+      - usr/libexec/netdata/plugins.d/snmp-trap-profile-gen
+    purls:
+      - pkg:golang/stdlib@v1.27.3
+    statement: >-
+      Not exercised: no Go binary on the image parses multipart forms or
+      Content-Disposition headers from an untrusted peer; netdata and
+      node_exporter listen on 127.0.0.1 only.
+  - id: CVE-2026-97053
+    paths:
+      - usr/bin/nd-mcp
+      - usr/libexec/netdata/plugins.d/cgroup-name
+      - usr/libexec/netdata/plugins.d/ebpf-go.plugin
+      - usr/libexec/netdata/plugins.d/go.d.plugin
+      - usr/libexec/netdata/plugins.d/snmp-trap-profile-gen
+    purls:
+      - pkg:golang/stdlib@v1.27.3
+    statement: >-
+      Not exercised: the image sets no http_proxy or https_proxy and no Go
+      binary is configured with an https:// proxy.

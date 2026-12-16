@@ -18,6 +18,10 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 # shellcheck source=SCRIPTDIR/../image/versions.env
 source image/versions.env
 
+# Pinned behind bootc-image-builder:latest (b928804ca5b4c221d420ce6c41e30874513175031a14da2226ea0f2f33ccf1e5):
+# its rpm-4.19.1.1-30.el10 cannot read osbuild's checksum-named package
+# inputs and fails with "error reading from file sha256:...". Move the pin
+# back to the latest digest once that rpm is fixed.
 BIB_IMAGE="quay.io/centos-bootc/bootc-image-builder@sha256:4d8a0d9d173a9f450ff42d70777e1e0a6681a68f5c0f5084b65222eceb1f4d05"
 kind="${1:?usage: build-disk.sh iso|qcow2 CONFIG_FILE [CHANNEL]}"
 config="${2:?usage: build-disk.sh iso|qcow2 CONFIG_FILE [CHANNEL]}"
