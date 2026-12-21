@@ -13,7 +13,7 @@ for local testing.
 ## What the device needs from you
 
 Provide these four inputs when building a managed installer
-([prepare the bastion](install-managed.md#1-prepare-the-bastion)):
+([bastion setup](install.md#bastion-setup)):
 
 | Input                      | Description                                                                              |
 | -------------------------- | ---------------------------------------------------------------------------------------- |
@@ -102,7 +102,7 @@ ssh-keygen -q -t ed25519 -N '' -C "gvpn-exit-enroll-<SERIAL>" -f "<SERIAL>.enrol
    ([operators' keys](#operators-keys)).
 5. Build the device ISO with `<SERIAL>.enroll`, `<SUPPORT_PORT>`,
    `GVPN_BASTION`, and `bastion_known_hosts`
-   ([build the installer](install-managed.md#3-build-the-installer)).
+   ([build it locally](install.md#build-it-locally)).
 6. After `gvpn-exit-provision identity` prints the TPM-sealed support public
    key, admit it with the same restriction and `<SUPPORT_PORT>`. After reboot,
    revoke the enrollment key.

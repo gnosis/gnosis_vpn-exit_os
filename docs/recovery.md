@@ -1,7 +1,8 @@
 # Recovery stick
 
 Use the recovery stick when an appliance accepts no SSH key and its `gvpn`
-console password is locked ([first login](install-unmanaged.md#5-first-login)).
+console password is locked
+([first access on the console](local-access.md#first-access-on-the-console)).
 
 The stick contains a single Unified Kernel Image (~60 MB, budget 72 MiB in
 `image/recovery/versions.env`) on a FAT32 EFI System Partition. When booted on
@@ -169,21 +170,11 @@ If writing fails after opening the disk, the screen prints
 On an unmanaged device, the bastion and port lines are empty. Log in from the
 LAN ([local access](local-access.md)) and install permanent keys within 7 days.
 
-On a managed device, read `gvpn-recovery/report.txt` on the stick. If the
-bastion lost the device entry, restore it in the bastion's `authorized_keys`
-([bastion.md](bastion.md)):
-
-```text
-restrict,port-forwarding,permitopen="localhost:1",permitlisten="localhost:<SUPPORT_PORT>",command="false" <SUPPORT_PUB_KEY>
-```
-
-Then connect to the device, add permanent operator SSH keys
+On a managed device, read `gvpn-recovery/report.txt` on the stick and follow
+[when a device loses its keys](bastion.md#when-a-device-loses-its-keys) to
+restore the bastion entry, add permanent operator SSH keys
 ([adding and replacing keys](local-access.md#adding-and-replacing-keys)), and
-close the support window when finished:
-
-```sh
-sudo gvpn-exit-support close
-```
+close the support window.
 
 ## Security
 

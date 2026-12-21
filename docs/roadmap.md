@@ -70,8 +70,6 @@ Build an isolated multi-VM harness with its own registry and bastion (the
   automate [switch-identity.md](switch-identity.md) in `gvpn-exit-provision`.
 - Build automated [acceptance gate](install.md#acceptance-gate) verification
   tooling in this repository.
-- Replace the root-written support window timestamp with signed authorization
-  once the fleet backend exists.
 - Publish structured release notes covering DB migrations and rollback ticket
   loss.
 
@@ -79,7 +77,6 @@ Build an isolated multi-VM harness with its own registry and bastion (the
 
 - Measure real hardware startup times for `gnosisvpn-server`
   (`20-gvpn-server.sh` and `40-gvpn-shaping.sh` currently wait 60 s).
-- Mirror and pin blocklist feeds per release.
 - Add confined SELinux domains for custom services and persistent data paths.
 - Add pull-credential rotation if private container registries become necessary
   ([deployment inputs](build.md#deployment-inputs)).

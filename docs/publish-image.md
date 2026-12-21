@@ -1,15 +1,15 @@
-# Publish an image to canary
+# Publish and promote images
 
 This runbook builds, signs, and publishes an OS update to `canary`, promotes
-versions to `canary` or `stable`, and publishes installer ISOs. Do not publish
-unreviewed code to `canary`. Moving a channel tag updates every device tracking
-that channel ([updates](architecture.md#updates)).
+versions to `canary` or `stable`, publishes installer ISOs, and applies updates
+on devices. Do not publish unreviewed code to `canary`. Moving a channel tag
+updates every device tracking that channel ([updates](architecture.md#updates)).
 
 Before moving `stable` to hoprd v5, remember that the first v5 update stops
 every v4 device's `hoprd` until an operator runs
 [hoprd v4 to v5 migration](hoprd-v5-migration.md).
 
-## 1. Prepare the build host
+## Prepare the build host
 
 You need:
 
@@ -45,7 +45,7 @@ export GVPN_COSIGN_PASSPHRASE_FILE='<COSIGN_PASSPHRASE_FILE>'
 `GVPN_COSIGN_PASSPHRASE_FILE` is required only in non-interactive shells (point
 it at an empty file if the key has no passphrase).
 
-## 2. Test, build and publish
+## Test, build, and publish to canary
 
 On the build host:
 
@@ -65,9 +65,30 @@ nix develop -c just channel=canary build publish
 Record the printed version and digest. Never delete or overwrite a published
 version tag.
 
+## Promote to canary or stable
+
+Merges to `main` push signed `<IMAGE_REPO>:<VERSION>` images without moving
+`canary` or `stable`.
+
+Option A (recommended): run the Promote Image workflow in GitHub Actions with
+`version` (tag, short hash, or digest) and `channel` (`canary` or `stable`). It
+moves the image channel and publishes the matching installer ISO.
+
+Option B (CLI): run on the build host in this exact order so a failed ISO build
+leaves both channels unchanged:
+
+```sh
+VERSION='<VERSION>'
+CHANNEL='<CHANNEL>'
+nix develop -c just pull-image "${VERSION}"
+nix develop -c just channel="${CHANNEL}" iso-console-only
+nix develop -c just promote "${VERSION}" "${CHANNEL}"
+nix develop -c just publish-iso
+```
+
 ## Publish the installer ISO
 
-Every [promotion](#promotion-to-canary-or-stable) via the GitHub Actions Promote
+Every [promotion](#promote-to-canary-or-stable) via the GitHub Actions Promote
 Image workflow builds and publishes an unmanaged, console-configured installer
 ISO to `GVPN_ISO_REPO` under `<VERSION>-<CHANNEL>` and `<CHANNEL>`. Devices
 installed from that ISO track `<IMAGE_REPO>:<CHANNEL>` and work on hardware and
@@ -99,35 +120,12 @@ rebuilding:
 nix develop -c just tag-iso <VERSION> <CHANNEL>
 ```
 
-`tools/publish-iso.sh` uses [oras](https://oras.land/docs/installation) (from
-the devshell) to push `install.iso`, its checksum file, sigstore signature, and
-`version`/`target` sidecars. It refuses any ISO that is not `disk=auto`,
-`enrollment=none`, `access=console`, or whose embedded image does not match
-`<IMAGE_REPO>:<CHANNEL>`. Managed ISOs carry private enrollment keys and are
-never published.
+`tools/publish-iso.sh` checks signatures, checksums, and sidecars so only
+unmanaged, console-configured, `disk=auto` ISOs matching the image channel are
+published ([disk images](build.md#disk-images)). Managed ISOs carry private
+enrollment keys and are never published.
 
-## Promotion to canary or stable
-
-Merges to `main` push signed `<IMAGE_REPO>:<VERSION>` images without moving
-`canary` or `stable`.
-
-Option A (recommended): run the Promote Image workflow in GitHub Actions with
-`version` (tag, short hash, or digest) and `channel` (`canary` or `stable`). It
-moves the image channel and publishes the matching installer ISO.
-
-Option B (CLI): run on the build host in this exact order so a failed ISO build
-leaves both channels unchanged:
-
-```sh
-VERSION='<VERSION>'
-CHANNEL='<CHANNEL>'
-nix develop -c just pull-image "${VERSION}"
-nix develop -c just channel="${CHANNEL}" iso-console-only
-nix develop -c just promote "${VERSION}" "${CHANNEL}"
-nix develop -c just publish-iso
-```
-
-## 3. Stage on the device
+## Stage on a device
 
 On a target device, inspect the current deployment and update timers:
 
@@ -148,7 +146,7 @@ sudo journalctl -u gvpn-exit-update-stage.service -n 50
 
 Make sure that the staged digest matches the published digest.
 
-## 4. Apply
+## Apply on a device
 
 The apply timer reboots devices automatically between `03:00` and `05:59` device
 local time (UTC by default). To apply a staged update immediately (snapshots
@@ -161,7 +159,7 @@ sudo systemctl start gvpn-exit-update-apply-now.service
 Do not run a plain `bootc upgrade` and reboot. That skips the hoprd snapshot and
 leaves hoprd stopped by data-guard.
 
-## 5. Verify after reboot
+## Check after reboot
 
 On the device, make sure that the booted digest matches the published digest and
 that greenboot passed:

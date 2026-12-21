@@ -25,7 +25,7 @@ Make sure that you have:
   keystore on the device
   ([prepare key and RPC files](#put-the-owner-key-and-the-rpc-url-on-the-device)).
   The helper supports threshold-1 Safes only. For multi-owner Safes, see
-  [if the old Safe has more than one owner](#if-the-old-safe-has-more-than-one-owner).
+  [separate steps](#separate-steps).
 - A Gnosis Chain HTTPS RPC URL in a root-only file
   ([prepare key and RPC files](#put-the-owner-key-and-the-rpc-url-on-the-device)).
 - The v5 Blokli URL: `https://blokli.piz-palu.gnosisvpn.io`.
@@ -138,8 +138,7 @@ Notes:
   `/etc/hoprd-v5/hoprd.env.d/10-provisioned.env` exists. The v4 Blokli URL is
   never reused for v5.
 - If the moved wxHOPR is lower than expected, run `close-v4-channels`,
-  `move-v4-safe-funds`, and `configure-v5`
-  ([separate steps](#if-you-want-separate-steps)).
+  `move-v4-safe-funds`, and `configure-v5` ([separate steps](#separate-steps)).
 - If ticket value stays unredeemed after the wait, rerun the same command to
   keep redeeming, or pass `--forfeit-tickets`.
 
@@ -168,9 +167,11 @@ to the `migrate` command above. Stake in open v4 channels and unredeemed v4
 tickets stay behind until you later run `close-v4-channels`,
 `move-v4-safe-funds`, and `configure-v5`.
 
-## If the old Safe has more than one owner
+## Separate steps
 
-Run the migration in three separate steps:
+Use separate steps when the old Safe has more than one owner or when you want to
+run each phase by hand. Each command stops `hoprd.service`. `close-v4-channels`
+and `move-v4-safe-funds` leave `hoprd` stopped. `configure-v5` starts it again.
 
 1. On the device, close v4 channels (needs neither keystore nor RPC URL):
 
@@ -178,30 +179,11 @@ Run the migration in three separate steps:
 sudo gvpn-exit-hoprd-migrate close-v4-channels
 ```
 
-2. Move the old Safe's wxHOPR to `<NEW_SAFE_ADDRESS>` with the Safe owners in
-   [Safe](https://app.safe.global/).
-3. On the device, write the v5 configuration and start hoprd:
+2. Move funds from the old Safe to `<NEW_SAFE_ADDRESS>`:
 
-```sh
-sudo gvpn-exit-hoprd-migrate configure-v5 \
-  --safe-address <NEW_SAFE_ADDRESS> \
-  --module-address <NEW_MODULE_ADDRESS> \
-  --provider-url-file /root/gnosis-rpc.url \
-  --blokli-url https://blokli.piz-palu.gnosisvpn.io
-```
-
-## If you want separate steps
-
-Each command stops `hoprd.service`. `close-v4-channels` and `move-v4-safe-funds`
-leave `hoprd` stopped. `configure-v5` starts it again.
-
-Close v4 channels on the device:
-
-```sh
-sudo gvpn-exit-hoprd-migrate close-v4-channels
-```
-
-Move funds from the old Safe on the device (add `--native` to include xDai):
+- For a multi-owner Safe, transfer the old Safe's wxHOPR with the Safe owners in
+  [Safe](https://app.safe.global/).
+- For a threshold-1 Safe, run on the device (add `--native` to include xDai):
 
 ```sh
 sudo gvpn-exit-hoprd-migrate move-v4-safe-funds \
@@ -211,8 +193,9 @@ sudo gvpn-exit-hoprd-migrate move-v4-safe-funds \
   --safe-owner-password-file /root/old-safe-owner.password
 ```
 
-Write the v5 configuration and start hoprd on the device (`--provider-url-file`
-is optional, but enables on-chain Safe/module verification):
+3. On the device, write the v5 configuration and start hoprd
+   (`--provider-url-file` is optional, but enables on-chain Safe/module
+   verification):
 
 ```sh
 sudo gvpn-exit-hoprd-migrate configure-v5 \

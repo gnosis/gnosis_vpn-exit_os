@@ -3,23 +3,9 @@
 An [Incus](https://linuxcontainers.org/incus/docs/main/installing/) VM is a
 supported production target for ExitOS, not only a test harness. It runs the
 same image, installer ISO, provisioning, and health checks as dedicated
-hardware. Follow [Install a managed device](install-managed.md) or
-[Install an unmanaged device](install-unmanaged.md) for the full installation
+hardware. Follow [install a device](install.md) for the full installation
 runbook, and make sure that the VM passes the
 [acceptance gate](install.md#acceptance-gate).
-
-## What differs from hardware
-
-| Aspect          | Hardware                         | Incus VM                                                                              |
-| --------------- | -------------------------------- | ------------------------------------------------------------------------------------- |
-| Install disk    | Single internal disk             | Root disk `/dev/sda` (default virtio-scsi)                                            |
-| Installer media | USB stick (`just usb`)           | Attached ISO disk (`just incus-install`)                                              |
-| Firmware        | UEFI, Secure Boot off            | UEFI, `security.secureboot=false`                                                     |
-| TPM             | Firmware or discrete TPM 2.0     | Incus vTPM device `tpm` (deleted with the VM)                                         |
-| Network         | Wired NIC (`lan0`), DHCP LAN     | Virtio NIC (`lan0`), DHCP on an Incus bridge                                          |
-| Console         | Keyboard and monitor (`tty1`)    | Serial console (`just incus-console`, enabled only in VMs on console-configured ISOs) |
-| Resources       | At least 8 CPU cores, 16 GiB RAM | At least 8 vCPUs, 16 GiB RAM, 64 GiB disk                                             |
-| CPU governor    | Firmware Performance mode        | Controlled by host (`gvpn-exit-status` often reports `n/a`)                           |
 
 Run production exit VMs on a dedicated, non-overcommitted host. Deleting a VM
 destroys its vTPM and sealed node identity.
@@ -45,8 +31,7 @@ incus network show incusbr0 | grep ipv4.address
   firewall. On NixOS, set
   `networking.firewall.trustedInterfaces = [ "incusbr0" ];`.
 - Export the installer inputs for your setup
-  ([managed](install-managed.md#3-build-the-installer) or
-  [unmanaged](install-unmanaged.md#2-get-the-installer)).
+  ([get the installer](install.md#get-the-installer)).
 
 ## Create the VM
 
@@ -121,37 +106,17 @@ nix develop -c just incus-console
 ```
 
 Press Enter to display the login prompt. Then follow
-[with a console-configured installer](install-unmanaged.md#with-a-console-configured-installer)
-to set a password, copy your SSH key, disable SSH passwords, and lock the `gvpn`
+[first access on the console](local-access.md#first-access-on-the-console) to
+set a password, copy your SSH key, disable SSH passwords, and lock the `gvpn`
 password. Press `Ctrl-a q` to leave the console.
 
-## Provision and check
+## Provision and test
 
-Provisioning is identical to hardware
-([managed](install-managed.md#6-provision-the-node),
-[unmanaged](install-unmanaged.md#6-provision-the-node)).
-
-On the Incus host, create the identity:
-
-```sh
-nix develop -c just incus-ssh sudo gvpn-exit-provision identity
-```
-
-Create and fund the Safe and node module by following
-[create and fund the Safe](install.md#create-and-fund-the-safe).
-
-Finalize provisioning and reboot:
-
-```sh
-nix develop -c just incus-ssh sudo gvpn-exit-provision finalize \
-  --safe-address <SAFE_ADDRESS> \
-  --module-address <MODULE_ADDRESS> \
-  --blokli-url https://blokli.piz-palu.gnosisvpn.io \
-  --location "<LOCATION>"
-nix develop -c just incus-ssh sudo systemctl reboot
-nix develop -c just incus-run
-nix develop -c just incus-ssh sudo gvpn-exit-status
-```
+Provisioning and health checks follow
+[provision the node](install.md#provision-the-node) and
+[check the device](install.md#check-the-device). Run device commands inside an
+SSH session (`nix develop -c just incus-ssh`), or pass them directly as
+arguments to `nix develop -c just incus-ssh <COMMAND>`.
 
 To run the integration test suite against the Incus VM (re-export `VM_SSH_HOST`
 after a reboot if the DHCP lease changes):
@@ -165,9 +130,9 @@ nix develop -c just test-integration unprovisioned
 ## Managed setup in Incus
 
 Build the per-device managed ISO with the four bastion inputs
-([build the installer](install-managed.md#3-build-the-installer)), then install
-it with `nix develop -c just incus-install output/iso/bootiso/install.iso`. The
-bastion must be reachable from the VM.
+([build it locally](install.md#build-it-locally)), then install it with
+`nix develop -c just incus-install output/iso/bootiso/install.iso`. The bastion
+must be reachable from the VM.
 
 ### Rehearsal with the throwaway bastion
 

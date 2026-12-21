@@ -19,7 +19,7 @@ Who needs this runbook:
 - Devices installed from the published ISO: already on `$NEW`, nothing to do.
 - Locally built devices with another update key: cannot be moved with this
   runbook. Reinstall from the
-  [published ISO](install-unmanaged.md#pull-the-published-iso).
+  [published ISO](install.md#pull-the-published-iso).
 
 Switching repositories also applies whatever image `$NEW:canary` currently
 serves in one reboot. A hoprd v4 device comes back with hoprd stopped until you
@@ -35,7 +35,7 @@ renamed to `gvpn`.
   [skopeo](https://github.com/containers/skopeo/blob/main/install.md),
   [jq](https://jqlang.org/download/) (all included in `nix develop`), and the
   GnosisVPN public key saved as `gnosisvpn-cosign.pub`
-  ([get the key](install-unmanaged.md#pull-the-published-iso)).
+  ([get the key](install.md#pull-the-published-iso)).
 
 On your workstation, make sure that the production `canary` signature matches
 and record its digest:

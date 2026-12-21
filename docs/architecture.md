@@ -120,8 +120,7 @@ alone does not revert application data
 ## Provisioning
 
 `sudo gvpn-exit-provision` manages device identity and lifecycle
-([managed](install-managed.md#6-provision-the-node),
-[unmanaged](install-unmanaged.md#6-provision-the-node)):
+([provision the node](install.md#provision-the-node)):
 
 1. `identity` requires TPM 2.0, refuses to overwrite an existing identity,
    generates and seals `hopr.id`, `hoprd.password`, `hoprd.api-token`, `wg.key`,
