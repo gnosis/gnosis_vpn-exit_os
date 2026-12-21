@@ -1,115 +1,248 @@
 # Install a device
 
-Installing a device turns an x86_64 machine or an Incus VM into a GnosisVPN
-exit: an unattended installer writes the OS to the device's disk, you log in
-over SSH, provision the node identity and its on-chain Safe, and check the
-result. This page helps you pick the guide that fits your device and holds what
-every installation needs from outside this repository. The guides are:
+Installing a device turns an x86_64 machine or an
+[Incus](https://linuxcontainers.org/incus/docs/main/installing/) VM into a
+GnosisVPN exit node. Pick the guide that fits your setup:
 
 - [Install a managed device](install-managed.md)
 - [Install an unmanaged device](install-unmanaged.md)
 
 ## Choose your setup
 
-Two choices describe a device. They are independent, every combination is
-supported, and all of them run the same image, provisioning and checks.
+Two independent choices describe a device. Every combination runs the same
+image, provisioning, and health checks.
 
-**Management** decides how you reach the device after it is installed. It is
-fixed when the installer is built, so moving a device from one setup to the
-other means installing it again.
+Management sets how you reach the device after installation. The installer fixes
+this choice at build time. To change management mode later, install the device
+again.
 
-|                       | Managed                                                                                          | Unmanaged                                                                        |
-| --------------------- | ------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
-| Who it is for         | Someone who prepares devices on a bench, ships them to their sites and administers them remotely | An operator who installs and runs the device themselves                          |
-| How you reach it      | A reverse SSH tunnel to a support bastion you operate, and SSH from its LAN                      | SSH from its LAN only                                                            |
-| Needs a bastion       | Yes ([bastion.md](bastion.md))                                                                   | No                                                                               |
-| The installer carries | Your SSH public key and a per-device enrollment private key                                      | Your SSH public key, or no key at all; no secret                                 |
-| Where the ISO is from | A local build per device (`just iso`); never published                                           | The ISO a promotion publishes, or a local build (`just iso`, `just iso-console`) |
-| Guide                 | [install-managed.md](install-managed.md)                                                         | [install-unmanaged.md](install-unmanaged.md)                                     |
+| Property             | Managed                                                     | Unmanaged                                                        |
+| -------------------- | ----------------------------------------------------------- | ---------------------------------------------------------------- |
+| Use case             | Prepare on a bench, ship to a site, administer remotely     | Install and administer on site                                   |
+| Remote access        | Reverse SSH tunnel to your support bastion, plus LAN SSH    | LAN SSH only                                                     |
+| Bastion required     | Yes ([bastion.md](bastion.md))                              | No                                                               |
+| Installer contents   | Your SSH public key and a per-device enrollment private key | Your SSH public key, or no key                                   |
+| Installer ISO source | Local build per device (`just iso`), never published        | Published ISO, or local build (`just iso` or `just iso-console`) |
+| Guide                | [install-managed.md](install-managed.md)                    | [install-unmanaged.md](install-unmanaged.md)                     |
 
-A managed device dials out to the bastion, so its site needs no inbound router
-port or public IP. An unmanaged device dials nowhere for support: it has no
-tunnel, no enrollment key and no support window, and from outside its LAN you
-reach it only through your own way into that network
-([local access](local-access.md)).
+Target sets where the installer runs. The same ISO works on both targets.
 
-**Target** decides where the installer runs. The same ISO serves both.
+| Property         | Hardware                                                                  | Incus VM                                                             |
+| ---------------- | ------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| Machine          | x86_64 machine that meets [hardware requirements](#hardware-requirements) | Linux host with KVM: at least 8 vCPUs, 16 GiB RAM, and a 64 GiB disk |
+| Firmware and TPM | UEFI configured manually, firmware or discrete TPM 2.0                    | UEFI and vTPM provided by Incus ([incus.md](incus.md))               |
+| Installer media  | USB stick (`just usb`)                                                    | Attached ISO disk (`just incus-install`)                             |
+| Console          | Keyboard and monitor (`tty1`)                                             | Serial console (`just incus-console`)                                |
 
-|                        | Hardware                                                                         | Incus VM                                                                          |
-| ---------------------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| Machine                | An x86_64 machine that meets the [hardware requirements](#hardware-requirements) | Incus VM on a Linux host with KVM: at least 8 vCPUs, 16 GiB RAM and a 64 GiB disk |
-| Firmware and TPM       | UEFI set up by hand, a firmware or discrete TPM 2.0                              | UEFI and a vTPM, supplied by Incus                                                |
-| How the ISO gets there | A USB stick (`just usb`)                                                         | A disk Incus attaches (`just incus-install`)                                      |
-| Console                | Keyboard and monitor (tty1)                                                      | The VM's serial console (`just incus-console`)                                    |
+First access sets how you log in right after installation:
 
-Both guides cover both targets and mark the steps that apply to one of them
-only. [Incus VM](incus.md) collects what the VM changes. A VM is a production
-host, not only a test harness, as long as it keeps the resources above.
-
-**First access** is a property of the installer: how you log in for the first
-time.
-
-- **Key-configured** (`just iso`): your SSH public key (`GVPN_OPERATOR_SSH_KEY`)
-  logs in as `gvpn` over SSH, and the `gvpn` password is locked. A managed
-  installer is always key-configured.
-- **Console-configured** (`just iso-console`, and the published ISO): no SSH
-  key. `gvpn` gets the temporary password `exit4gvpn`, already expired, so the
-  first console login must change it; then you install your own key
+- Key-configured (`just iso`): your SSH public key (`GVPN_OPERATOR_SSH_KEY`)
+  logs in as `gvpn`, and the `gvpn` password is locked. A managed installer is
+  always key-configured.
+- Console-configured (`just iso-console` and the published ISO): no SSH key is
+  installed. The `gvpn` account has the expired temporary password `exit4gvpn`
+  for console login
   ([first access on the console](local-access.md#first-access-on-the-console)).
 
 ## Hardware requirements
 
-The installer is generic: it checks for no vendor or model, only for a disk it
-can install to. A machine, physical or virtual, needs:
+A physical machine or VM needs:
 
-- an x86_64 CPU with at least 8 cores, and at least 16 GiB RAM;
-- UEFI boot with Secure Boot off (the installer is not signed);
-- a TPM 2.0, firmware or discrete, which provisioning seals the node's
-  credentials into;
-- exactly one internal disk, which the installer picks and wipes; the Incus VM
-  default is 64 GiB. A machine with more than one internal disk needs the disk
-  named when the installer is built (`GVPN_INSTALL_DISK`), and the published ISO
-  cannot do that;
-- exactly one wired Ethernet NIC, ideally 1 Gbit/s or faster, on a DHCP LAN with
-  IPv4. Wi-Fi is not supported, and with a second wired NIC which one carries
-  the LAN is undefined.
+- An x86_64 CPU with at least 8 cores and at least 16 GiB RAM.
+- UEFI boot with Secure Boot off.
+- A TPM 2.0 (firmware or discrete) to seal node credentials.
+- Exactly one internal disk (64 GiB default for an Incus VM). If a machine has
+  more than one internal disk, build the ISO locally and pin the disk with
+  `GVPN_INSTALL_DISK`.
+- Exactly one wired Ethernet NIC, ideally 1 Gbit/s or faster, on an IPv4 DHCP
+  LAN. Wi-Fi is not supported.
 
-The uplink behind that LAN, the outbound connections the device needs and the
-networks it cannot share are in the
-[supported environment](architecture.md#supported-environment).
+See [supported environment](architecture.md#supported-environment) for uplink
+speed, outbound ports, and conflicting LAN ranges.
+
+## Firmware setup
+
+Physical hardware requires these UEFI settings before installation. An Incus VM
+needs no firmware setup.
+
+1. Set power restore after AC loss to power on (often called Always On).
+2. If the firmware offers a performance mode, set it to Performance.
+3. Enable TPM 2.0 (often called fTPM or PTT).
+4. Turn Secure Boot off.
+5. Boot from the USB stick once, then boot from the internal disk afterwards.
+
+Boot menu and firmware setup keys differ by vendor (often `F7`, `F11`, `F12`,
+`Esc`, or `Del`).
 
 ## What you need from the HOPR / GnosisVPN side
 
-A working exit needs three inputs that do not come from this repository.
+Every exit node needs three external inputs:
 
-1. **A Blokli endpoint URL** for the network the node joins. Provisioning takes
-   it as `--blokli-url`, which is required because no URL is baked into the
-   image. The default endpoint is https://blokli.piz-palu.gnosisvpn.io.
-2. **A funded Safe and module for the node address.** You create them after the
-   device has printed its node address, with the `hopli` release pinned in
-   `image/versions.env` or at hub.hoprnet.org, and you fund them. The appliance
-   never holds an admin key.
-3. **The node address on the GnosisVPN client's destination list.** Without it
-   no client uses the exit, however healthy the device looks. This repository
-   does not automate the list: once provisioning has printed the address,
-   request the entry from the Gnosis VPN project through support@gnosisvpn.com,
-   the contact address on the project's site (https://vpn.gnosis.eth.limo/),
-   which also links the Gnosis Discord (https://discord.gg/gnosis).
+1. A Blokli URL for the network the node joins. Provisioning requires
+   `--blokli-url` because no URL is baked into the image. The default endpoint
+   is `https://blokli.piz-palu.gnosisvpn.io`.
+2. A funded Safe and node module. Create them from a separate operator machine
+   with [hopli](https://github.com/hoprnet/hopli/releases) (pinned
+   `HOPLI_VERSION` in [`image/versions.env`](../image/versions.env), release
+   assets signed by [`keys/hoprnet-release.asc`](../keys/hoprnet-release.asc))
+   or at [HOPR Hub](https://hub.hoprnet.org/). Never put an owner private key on
+   the device.
+3. An entry in the HOPR service registry and the GnosisVPN client destination
+   list. Send the node address to `support@gnosisvpn.com` (listed on
+   [vpn.gnosis.eth.limo](https://vpn.gnosis.eth.limo/), which also links the
+   [Gnosis Discord](https://discord.gg/gnosis)).
 
-The client needs no configuration change for a listed exit: it uses the session
-targets built into it (`172.30.0.1`).
+## Create and fund the Safe
+
+Run this step in a secure operator environment separate from the device. Install
+the pinned release of [hopli](https://github.com/hoprnet/hopli/releases)
+(`HOPLI_VERSION` in [`image/versions.env`](../image/versions.env)) on a Linux
+machine (`x86_64` or `aarch64`), or use [HOPR Hub](https://hub.hoprnet.org/).
+
+The wallet behind `PRIVATE_KEY` becomes the Safe owner and pays for deployment
+and funding. Include enough wxHOPR for channels, PIX deposits, key binding, and
+the exit registration fee (1000 wxHOPR in November 2026).
+
+On the operator workstation (paste the Safe owner private key after `read`, then
+press Enter):
+
+```sh
+read -rs PRIVATE_KEY && export PRIVATE_KEY
+```
+
+Then create and fund the Safe and node module:
+
+```sh
+hopli safe-module create \
+  --network piz-palu-prod \
+  --provider-url https://rpc.gnosischain.com \
+  --node-address <NODE_ADDRESS> \
+  --allowance 1000000 \
+  --hopr-amount <WXHOPR_AMOUNT> \
+  --native-amount <XDAI_AMOUNT>
+```
+
+Placeholders:
+
+- `<NODE_ADDRESS>`: node address printed by `gvpn-exit-provision identity`.
+- `<WXHOPR_AMOUNT>`: wxHOPR moved from the owner wallet into the Safe.
+- `<XDAI_AMOUNT>`: xDai sent to the node address to pay for node transactions.
+
+Any Gnosis Chain RPC URL works for `--provider-url`. `--allowance 1000000`
+allows the HOPR channels contract to spend up to 1,000,000 wxHOPR from the Safe.
+Record the printed `safe 0x...` and `node_module 0x...` addresses for
+`gvpn-exit-provision finalize`.
+
+## Check the device
+
+On the device, run the diagnostic command:
+
+```sh
+sudo gvpn-exit-status
+```
+
+Expect exit code `0` and these results:
+
+- `state: provisioned at ...` with the provisioning record.
+- Blokli `configured` and `used` show the same URL and `reachable: ok`.
+- Every systemd unit shows `ok`.
+- FORWARD and INPUT isolation, client tunnel ping, and IPv6 policies show `ok`.
+- Blocklist holds at least 1000 entries.
+- hoprd health shows `ok` once the Safe is funded. An unfunded node keeps its
+  API closed (`WARN`).
+- `wggvpn: ok (listening on 51820)` and shaping `ok` on `wggvpn` and `ifb-gvpn`.
+- Capacity shows `ok` with the measured uplink, contract floor, peer slots, and
+  aggregate rate. A `WARN` means the speed probe failed, hit a rate limit, never
+  ran, or measured a link below the contract floor of five 10 Mbit/s clients.
+  Read `journalctl -u gvpn-exit-capacity.service` for the cause.
+- Announced address matches the observed public IP, or is empty if discovery
+  failed.
+- CPU governor shows `performance` and energy preference shows `performance`. A
+  VM often has no cpufreq policy and reports `n/a`.
+
+If a check reports `FAIL` or `WARN`, run the relevant probe on the device:
+
+```sh
+systemctl status hoprd gnosisvpn-server
+journalctl -u hoprd -f
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3001/healthyz
+sudo wg show wggvpn
+sudo iptables -S FORWARD
+journalctl -b -u greenboot-healthcheck
+journalctl -u gvpn-exit-hoprd-address.service
+sudo systemctl start gvpn-exit-netprobe.service
+cat /var/lib/gvpn-exit/state/reachability.json
+```
+
+To inspect netdata, forward port `19999` from your workstation and open
+`http://127.0.0.1:19999`:
+
+```sh
+ssh -L 19999:127.0.0.1:19999 gvpn@<DEVICE_IP>
+```
+
+## Register the exit
+
+GnosisVPN clients discover exits in the HOPR service registry under `gvpn:exit`.
+Wait until `sudo gvpn-exit-status` reports hoprd health `ok`, because hoprd
+binds the node to its Safe on its first provisioned start. If you register
+earlier, [hopli](https://github.com/hoprnet/hopli/releases) fails with
+`node ... is not bound to a safe in the node-safe registry`.
+
+Registration burns the service fee in wxHOPR from the Safe (1000 wxHOPR in
+November 2026). An update burns 100 wxHOPR.
+
+On the operator workstation, create the exit metadata file:
+
+```sh
+cat > gvpn-exit.json <<'EOF'
+{"version":1,"gnosis_vpn_server":"172.30.0.1:8000","wireguard_server":"172.30.0.1:51820","meta":{"name":"<EXIT_NAME>","location":"<EXIT_CITY>","flag":"<COUNTRY_CODE>"}}
+EOF
+```
+
+Keep `version`, `gnosis_vpn_server`, and `wireguard_server` unchanged. Replace
+`<EXIT_NAME>` (for example `GVPN-DE-1`), `<EXIT_CITY>` (for example `Berlin`),
+and `<COUNTRY_CODE>` (two-letter ISO code, for example `DE`).
+
+Export the Safe owner private key if it is not already set:
+
+```sh
+read -rs PRIVATE_KEY && export PRIVATE_KEY
+```
+
+Register the exit and read the entry back:
+
+```sh
+NODE_ADDRESS="<NODE_ADDRESS>"
+hopli service register \
+  --network piz-palu-prod \
+  --provider-url https://rpc.gnosischain.com \
+  --service-type gvpn:exit \
+  --node-address "${NODE_ADDRESS}" \
+  --metadata-file gvpn-exit.json
+hopli service get \
+  --network piz-palu-prod \
+  --provider-url https://rpc.gnosischain.com \
+  --service-type gvpn:exit \
+  --node-address "${NODE_ADDRESS}"
+```
+
+`hopli service get` must print `Service entry` with the metadata in hex. To
+update labels later, run `hopli service update` with the same flags. Before you
+retire a device, run `hopli service deregister` (free).
+
+Also email `<NODE_ADDRESS>` to `support@gnosisvpn.com` so it is added to the
+client destination list for clients that do not query the registry.
 
 ## Acceptance gate
 
-A clean `gvpn-exit-status` on a development network is not acceptance for a
-site; it checks none of the following. A device is ready to serve clients only
-when:
+A clean `gvpn-exit-status` does not prove that clients can use the exit. A
+device is ready for production only when:
 
-- it is provisioned and funded on the confirmed production network and
-  endpoints;
-- its node address is on the GnosisVPN client's destination list, requested from
-  the Gnosis VPN project through support@gnosisvpn.com;
-- a GnosisVPN client session through it succeeded from outside the staging
+- It is provisioned and funded on the production network and endpoints.
+- Its node address is registered in the service registry and on the GnosisVPN
+  client destination list (`support@gnosisvpn.com`).
+- A GnosisVPN client session succeeds through it from outside the staging
   network.
 
 Tooling for this gate is [open work](roadmap.md#fleet-and-onboarding).
