@@ -545,8 +545,7 @@ Good first issues often live here. Pick one, write the failing test, open a PR.
 4. On a Linux box: build an ISO, run the QEMU rehearsal through `provisioned`.
 5. SSH into the VM and run `sudo gvpn-exit-status`; follow one unit with
    `systemctl cat`.
-6. Walk through [`install-unmanaged.md`](../install-unmanaged.md) or
-   [`install-managed.md`](../install-managed.md) and
+6. Walk through [`install.md`](../install.md) and
    [`publish-image.md`](../publish-image.md) against your own bench and
    registry.
 7. Pick a small gap from the roadmap and ship it through the PR flow.
@@ -561,5 +560,4 @@ Good first issues often live here. Pick one, write the failing test, open a PR.
 `nix develop -c just test`
 
 docs: `architecture.md` · `build.md` · `roadmap.md` · `install.md` ·
-`install-managed.md` · `install-unmanaged.md` · `publish-image.md` ·
-`recovery.md` · `incus.md`
+`local-access.md` · `publish-image.md` · `recovery.md` · `incus.md`
